@@ -43,7 +43,7 @@ namespace KoiCardTexTool
                     // HDR 不是 Raster 图，走不了 GDI+：只能线性空间缩放后按 RGBE 重新编码
                     // （格式保持 HDR，加载路径与原图完全一致，不会变成 JPEG/PNG）。
                     st.Mode = "HDR";
-                    outp = ReduceHdr(v.Bytes(), rule, mode, maxSize, maskSize, lg, ref st);
+                    outp = ReduceHdr(v.Bytes(), rule, mode, maxSize, maskSize, lg, ref st, options);
                     if (outp == null) { st.Fmt = "orig"; st.Mode = "HDR 原样"; j.Skipped.Add(L.F("TexID {0} (HDR): 没有缩小（已在下限内或编码后更大），原样保留", key)); }
                     else st.Fmt = "HDR";
                 }
@@ -149,6 +149,10 @@ namespace KoiCardTexTool
                                 // ---- 独占贴图保护：只被一个部位引用的贴图，放宽上限 ----
                                 // 依据：这类贴图体积占比小（实测全卡 8.4%），却承载该部位 100% 的自身细节；
                                 // 按字节加权的质量评估和统一上限都会低估它。放宽后仍受"不放大"约束。
+                                int ruleCap = cap, exclusive = 0;
+                                int sourceEdge = Math.Max(w, h);
+                                var sizing = options.Resolution;
+                                cap = sizing.Initial(options.Adaptive, sourceEdge, ruleCap);
                                 if (options.ProtectOwn)
                                 {
                                     List<int> ownSlots = null;
@@ -156,6 +160,8 @@ namespace KoiCardTexTool
                                     if (ownSlots != null && ownSlots.Count == 1)
                                     {
                                         int pc = options.ProtectOwnMax > 0 ? options.ProtectOwnMax : Math.Max(w, h);
+                                        pc = sizing.Clamp(pc);
+                                        exclusive = pc;
                                         if (pc > cap)
                                         {
                                             cap = pc;
@@ -205,27 +211,28 @@ namespace KoiCardTexTool
                                         if (up <= 1) { up = 0; upBlockedCap = true; }
                                     }
                                 }
+                                // Predict later passes with their own starting sizes while this image is decoded.
+                                int Target(AdaptiveMode profile, out string protection) =>
+                                    sizing.Target(profile, argb, cls, ruleCap, exclusive, flatAlpha,
+                                        fmt == TexFmt.Png ? v.Len : 0, out protection);
                                 if (cache != null && options.Adaptive == AdaptiveMode.Compact)
                                 {
-                                    int edge = Math.Max(w, h);
-                                    void Project(AdaptiveMode mode)
+                                    void Project(AdaptiveMode profile)
                                     {
-                                        int target = up > 1 || cap <= 0 || cap >= edge ? cap :
-                                            AdaptiveResolution.Choose(argb, cls, cap, flatAlpha, fmt == TexFmt.Png ? v.Len : 0, mode);
-                                        if (up <= 1 && AdaptiveResolution.TrialEdge(mode, cls, target, edge) > target) return;
-                                        double scale = up > 1 ? up : target > 0 && target < edge ? (double)target / edge : 1;
-                                        cache.RememberTarget(v.Off, mode, new PreviewCache.Key(v.Off, v.Len,
+                                        int target = up > 1 ? cap : Target(profile, out _);
+                                        if (up <= 1 && sizing.Trial(profile, cls, target, sourceEdge) > target) return;
+                                        double scale = up > 1 ? up : target > 0 && target < sourceEdge ? (double)target / sourceEdge : 1;
+                                        cache.RememberTarget(v.Off, profile, new PreviewCache.Key(v.Off, v.Len,
                                             Math.Max(1, (int)Math.Round(w * scale)), Math.Max(1, (int)Math.Round(h * scale)),
                                             !useJpg && fmt == TexFmt.Png && scale == 1));
                                     }
                                     Project(AdaptiveMode.Balanced);
                                     Project(AdaptiveMode.Quality);
                                 }
-                                if (options.Adaptive != AdaptiveMode.Off && up <= 1 && cap > 0 && cap < Math.Max(w, h))
+                                if (up <= 1)
                                 {
                                     string reason = prior?.St.Protection;
-                                    int next = prior?.Sample.Edge ?? AdaptiveResolution.Choose(argb, cls, cap, flatAlpha,
-                                        fmt == TexFmt.Png ? v.Len : 0, options.Adaptive, out reason);
+                                    int next = prior?.Sample.Edge ?? Target(options.Adaptive, out reason);
                                     st.Protection = reason;
                                     if (reason != null) lg($"  [fine-line] TexID {key} {reason} floor={next}");
                                     if (next != cap)
@@ -352,7 +359,8 @@ namespace KoiCardTexTool
                                     // 但放大后必然比原图大 —— 照这条退回原字节，等于把放大结果原地丢掉，
                                     // 而且日志里还写着目标尺寸（st.After 是 tw x th），看起来像"放大了"。
                                     // 实测就是这样骗过去的：日志报 2048x2048，产物里其实是原始 1024x1024。
-                                    if (!upApplied && use.Length >= v.Len) { use = null; fmtName = "orig"; j.NSame++; }
+                                    // A manual cap outranks the usual "keep smaller original" fallback.
+                                    if (!upApplied && !sizing.Exceeds(sourceEdge) && use.Length >= v.Len) { use = null; fmtName = "orig"; j.NSame++; }
                                     // 无损再优化 JPEG：最优哈夫曼（像素逐位不变）。同样只在"本来就用我们
                                     // 重编码出来的 JPEG"时替换 —— 不改变哪些贴图走 JPEG。
                                     if (use != null && ReferenceEquals(use, jpgNew) && options.OptimizeJpeg)
@@ -425,7 +433,7 @@ namespace KoiCardTexTool
                                     finally { j.TResize += timer.Elapsed.TotalMilliseconds; }
                                 }
 
-                                int trialEdge = AdaptiveResolution.TrialEdge(options.Adaptive, cls, cap, Math.Max(w, h));
+                                int trialEdge = sizing.Trial(options.Adaptive, cls, cap, sourceEdge);
                                 bool retry = prior != null;
                                 // A balanced trial still needs its own error measurement, even on a cache hit.
                                 if (!retry && !(sc < 1 && trialEdge > cap) &&
@@ -496,6 +504,8 @@ namespace KoiCardTexTool
                     {
                         // 一张贴图解码失败不能废掉整张卡：原样保留这一张，其余照常压。
                         if (j.Baseline != null) return j.Baseline;
+                        if (options.Resolution.Limit > 0)
+                            throw new InvalidDataException($"TexID {key} 无法确认长边上限，已停止处理此卡。", ex);
                         j.St.Choice = "failed";
                         j.ErrorGain = 0; outp = null; st.Fmt = "orig"; st.Mode = FmtName(fmt) + " 解码失败，原样";
                         lg(L.F("  [跳过] TexID {0} ({1}, {2} 字节): {3} —— 这一张原样保留，其余继续",

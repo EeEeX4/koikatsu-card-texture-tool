@@ -36,7 +36,7 @@ internal abstract class ObservableModel : INotifyPropertyChanged
             size /= 1024;
             index++;
         }
-        return $"{size:0.##} {units[index]}";
+        return size >= 100 ? $"{size:0} {units[index]}" : $"{size:0.##} {units[index]}";
     }
 }
 
@@ -61,12 +61,20 @@ internal sealed class CardItem(string path, long bytes) : ObservableModel
         Notify(nameof(Message));
     }
 
-    internal void Result(RunResult? result)
+    public string ResultSettings { get; private set; } = "";
+    public string ResultSummary { get; private set; } = "";
+
+    internal void Result(RunResult? result, string settings = "")
     {
         Output = result?.Output ?? "";
         After = result == null ? "—" : FormatBytes(result.Bytes);
         Saved = result == null || Bytes == 0 ? "—" : $"{1 - (double)result.Bytes / Bytes:0.#%}";
         Rows = result?.Rows ?? [];
+        ResultSettings = settings;
+        ResultSummary = result == null ? "" :
+            $"共 {Rows.Count} 张贴图   ·   调整尺寸 {Rows.Count(row => row.Before != row.After)} 张   ·   {Size} → {After}";
+        Notify(nameof(ResultSettings));
+        Notify(nameof(ResultSummary));
         Notify(nameof(Output));
         Notify(nameof(After));
         Notify(nameof(Saved));
@@ -93,7 +101,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
     private const string OutputFolder = "KoiTexture-Output";
     private CancellationTokenSource? active;
     private CardItem? selected;
-    private int mode = 2, edge = 512, quality = 90;
+    private int mode = 2, edge = 512, limit = 2048, quality = 90;
     private bool own, recursive = true;
     private string outputDirectory = "", status = "拖入卡片或文件夹开始";
     private double progress;
@@ -127,15 +135,39 @@ internal sealed class WorkspaceViewModel : ObservableModel
         if (Set(ref field, value, name)) ResetPreview();
     }
     public int[] Edges { get; } = [256, 512, 1024, 2048, 4096, 8192];
-    public int Mode { get => mode; set { if (Set(ref mode, value)) Notify(nameof(ModeHint)); } }
+    private bool limitEnabled;
+    public int Mode
+    {
+        get => mode;
+        set
+        {
+            if (!Set(ref mode, value)) return;
+            Notify(nameof(ModeHint));
+            Notify(nameof(IsAdaptive));
+        }
+    }
+    public bool IsAdaptive => Mode != 0;
+    public bool LimitEnabled { get => limitEnabled; set => SetLimit(ref limitEnabled, value); }
+    public int Limit { get => limit; set => SetLimit(ref limit, value); }
+    public int AdaptiveLimit => LimitEnabled ? Limit : 0;
+    public string ResolutionLabel => AdaptiveLimit == 0 ? "逐图自动选择" : $"逐图自动 · ≤ {AdaptiveLimit} px";
+
+    private void SetLimit<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        int previous = AdaptiveLimit;
+        if (!Set(ref field, value, name) || previous == AdaptiveLimit) return;
+        Notify(nameof(AdaptiveLimit));
+        Notify(nameof(ResolutionLabel));
+        ResetPreview();
+    }
     public string ModeHint => Mode switch
     {
         1 => "优先减小体积，按贴图内容自动调整尺寸。",
         2 => "综合体积和编码误差，优先保护蕾丝、网格与细线。",
         3 => "偏重细节保留，允许使用更大的贴图。",
-        _ => "关闭自适应，按基准长边限制尺寸。"
+        _ => "所有贴图使用同一长边上限。"
     };
-    public int Edge { get => edge; set => Option(ref edge, value); }
+    public int Edge { get => edge; set => Set(ref edge, value); }
     public int Quality { get => quality; set => Option(ref quality, value); }
     public bool Own { get => own; set => Option(ref own, value); }
     public bool Recursive { get => recursive; set => Set(ref recursive, value); }
@@ -148,6 +180,21 @@ internal sealed class WorkspaceViewModel : ObservableModel
     public string TotalText => $"{Cards.Count} 张 · {FormatBytes(Cards.Sum(c => c.Bytes))}";
     public string PreviewLabel => estimates == null ? "试算后显示预计体积" : estimatedCount == Cards.Count ? "预计总量" : $"仅成功的 {estimatedCount} 张";
     private int estimatedCount;
+    private long estimatedInput;
+    private string Benefit(int index)
+    {
+        if (estimates == null || estimatedInput <= 0) return "";
+        double change = (double)estimates[index] / estimatedInput - 1;
+        return change switch
+        {
+            < -0.0005 => $"省 {-change:0.#%}",
+            > 0.0005 => $"增 {change:0.#%}",
+            _ => "持平"
+        };
+    }
+    public string CompactBenefit => Benefit(0);
+    public string BalancedBenefit => Benefit(1);
+    public string QualityBenefit => Benefit(2);
     public string PreviewCompact => Estimate(0);
     public string PreviewBalanced => Estimate(1);
     public string PreviewQuality => Estimate(2);
@@ -156,6 +203,9 @@ internal sealed class WorkspaceViewModel : ObservableModel
     private void ShowPreview(long[]? totals)
     {
         estimates = totals;
+        Notify(nameof(CompactBenefit));
+        Notify(nameof(BalancedBenefit));
+        Notify(nameof(QualityBenefit));
         Notify(nameof(PreviewLabel));
         Notify(nameof(PreviewCompact));
         Notify(nameof(PreviewBalanced));
@@ -291,12 +341,16 @@ internal sealed class WorkspaceViewModel : ObservableModel
 
     private async Task ProcessAsync(string action, CancellationToken token)
     {
-        int m = Mode, e = Edge, q = Quality;
+        int m = Mode, e = Edge, adaptiveLimit = AdaptiveLimit, q = Quality;
         bool o = Own;
         string output = OutputDirectory.Trim();
         if (action == "试算") ResetPreview();
         int version = revision, failed = 0;
         long[] totals = new long[3];
+        long includedBytes = 0;
+        string profile = m switch { 1 => "紧凑", 2 => "均衡", 3 => "画质优先", _ => "固定上限" };
+        string resolution = m == 0 ? $"{e} px" : ResolutionLabel;
+        string settings = $"{profile}   ·   {resolution}   ·   JPEG {q}" + (o && m != 0 ? "   ·   独占保护" : "");
         for (int i = 0; i < Cards.Count; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -308,8 +362,9 @@ internal sealed class WorkspaceViewModel : ObservableModel
                 string path = card.Path;
                 if (action == "试算")
                 {
-                    var sizes = await Task.Run(() => EngineService.Preview(path, e, q, o, token), token);
+                    var sizes = await Task.Run(() => EngineService.Preview(path, adaptiveLimit, q, o, token), token);
                     for (int k = 0; k < 3; k++) totals[k] += sizes[k];
+                    includedBytes += card.Bytes;
                     card.Update("已试算");
                 }
                 else if (action == "检查")
@@ -322,8 +377,8 @@ internal sealed class WorkspaceViewModel : ObservableModel
                     card.Result(null);
                     string folder = output.Length > 0 ? output : Path.Combine(Path.GetDirectoryName(path)!, OutputFolder);
                     var result = await Task.Run(() =>
-                        EngineService.Compress(path, folder, m, e, q, o, token), token);
-                    card.Result(result);
+                        EngineService.Compress(path, folder, m, m == 0 ? e : adaptiveLimit, q, m != 0 && o, token), token);
+                    card.Result(result, settings);
                     card.Update("已压缩", result.Output);
                 }
             }
@@ -342,6 +397,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
         if (action == "试算" && failed < Cards.Count && version == revision)
         {
             estimatedCount = Cards.Count - failed;
+            estimatedInput = includedBytes;
             ShowPreview(totals);
         }
         Status = $"{action}完成 · 成功 {Cards.Count - failed} 张，失败 {failed} 张";

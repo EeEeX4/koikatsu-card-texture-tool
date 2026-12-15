@@ -30,8 +30,10 @@ namespace KoiCardTexTool
         internal readonly WorkerBudget Workers;
         internal readonly HashSet<string> ForceJpgClasses = new(TexTool.ForceJpgClasses, TexTool.ForceJpgClasses.Comparer);
 
-        internal ProcessingOptions(AdaptiveMode mode, bool protectOwn) : this(adaptive: mode)
+        internal readonly ResolutionPolicy Resolution;
+        internal ProcessingOptions(AdaptiveMode mode, bool protectOwn, int limit) : this(adaptive: mode)
         {
+            Resolution = new ResolutionPolicy(limit);
             ProtectOwn = protectOwn;
         }
 

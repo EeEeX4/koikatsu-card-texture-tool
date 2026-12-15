@@ -2561,18 +2561,22 @@ namespace KoiCardTexTool
 
         /// <summary>把 HDR 贴图按线性空间缩到上限内并重新编码成 RGBE。
         /// 返回 null 表示不改（尺寸已经够小 / 编出来反而更大 / 头部异常），调用方原样保留。</summary>
-        static byte[] ReduceHdr(byte[] raw, Rule rule, string mode, int maxSize, int maskSize, Action<string> log, ref TexStat st)
+        static byte[] ReduceHdr(byte[] raw, Rule rule, string mode, int maxSize, int maskSize, Action<string> log, ref TexStat st, ProcessingOptions options)
         {
             int pw, ph;
             if (!Hdr.PeekSize(raw, out pw, out ph))
             {
+                if (options.Resolution.Limit > 0)
+                    throw new InvalidDataException($"TexID {st.Id} 无法读取 HDR 尺寸，无法确认长边上限。");
                 log("  [跳过] TexID " + st.Id + ": HDR 头部异常，原样保留");
                 return null;
             }
             st.Before = pw + "x" + ph;
             st.After = pw + "x" + ph;
             int cap = rule != null ? rule.Size : (mode == "png" ? maskSize : maxSize);
-            if (cap <= 0 || Math.Max(pw, ph) <= cap)
+            int source = Math.Max(pw, ph);
+            cap = options.Resolution.Clamp(options.Resolution.Initial(options.Adaptive, source, cap));
+            if (cap <= 0 || source <= cap)
             {
                 log(L.F("  [HDR] TexID {0}: {1}x{2} 未超过上限 {3}，原样保留（{4} 字节）",
                     st.Id, pw, ph, cap <= 0 ? "不限" : cap.ToString(), raw.Length));
@@ -2586,7 +2590,7 @@ namespace KoiCardTexTool
                 var sm = Hdr.ResizeBox(im, nw, nh);
                 var enc = Hdr.Encode(sm);
                 st.After = nw + "x" + nh;
-                if (enc.Length >= raw.Length)
+                if (enc.Length >= raw.Length && !options.Resolution.Exceeds(source))
                 {
                     st.After = pw + "x" + ph;
                     log(L.F("  [HDR] TexID {0}: 重新编码后没有更小（{1} → {2} 字节），原样保留",
@@ -2599,6 +2603,7 @@ namespace KoiCardTexTool
             }
             catch (Exception ex)
             {
+                if (options.Resolution.Exceeds(source)) throw;
                 st.After = pw + "x" + ph;
                 log(L.F("  [跳过] TexID {0}: HDR 处理失败（{1}），原样保留", st.Id, ex.Message));
                 return null;

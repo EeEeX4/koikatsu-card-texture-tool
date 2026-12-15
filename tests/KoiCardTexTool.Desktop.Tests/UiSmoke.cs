@@ -11,7 +11,7 @@ using KoiCardTexTool.Desktop;
 internal static class UiSmoke
 {
     // Use a dispatcher for WPF bindings and asynchronous commands. No visible windows.
-    internal static void Run(string path, string root)
+    internal static void Run(string path, string root, string sample)
     {
         Exception failure = null;
         var thread = new Thread(() =>
@@ -20,7 +20,7 @@ internal static class UiSmoke
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
             dispatcher.InvokeAsync(async () =>
             {
-                try { await Verify(path, root); }
+                try { await Verify(path, root, sample); }
                 catch (Exception e) { failure = e; }
                 finally { dispatcher.InvokeShutdown(); }
             });
@@ -86,12 +86,16 @@ internal static class UiSmoke
         encoder.Save(stream);
     }
 
-    static async Task Verify(string path, string root)
+    static async Task Verify(string path, string root, string sample)
     {
         var window = new MainWindow([]);
         var vm = (WorkspaceViewModel)window.DataContext;
         await Layout(window, "empty");
         Require(window.Modes.SelectedIndex == 2 && (int)window.EdgeBox.SelectedItem == 512, "default controls");
+        Require(vm.Edge == 512 && !vm.LimitEnabled && vm.Limit == 2048 && vm.AdaptiveLimit == 0,
+            "automatic defaults");
+        Require(!window.Advanced.IsExpanded && window.LimitToggle.IsChecked == false
+            && (int)window.LimitBox.SelectedItem == 2048, "advanced defaults");
         Require(!vm.CompressCommand.CanExecute(null), "empty queue");
         vm.OutputDirectory = Path.Combine(root, "ui");
         await vm.ImportAsync([path, path]);
@@ -100,7 +104,9 @@ internal static class UiSmoke
         vm.PreviewCommand.Execute(null);
         Require(vm.IsBusy && !vm.CompressCommand.CanExecute(null), "prevent concurrent operations");
         await Until(() => !vm.IsBusy);
-        Require(vm.PreviewBalanced != "—", vm.Status);
+        Require(vm.PreviewBalanced != "—" && vm.BalancedBenefit.Length > 0, vm.Status);
+
+        string benefit = vm.BalancedBenefit;
         window.Modes.SelectedIndex = 1;
         Require(vm.Mode == 1 && vm.PreviewBalanced != "—", "switching mode cleared preview");
         window.Modes.SelectedIndex = 2;
@@ -108,6 +114,8 @@ internal static class UiSmoke
         await Until(() => !vm.IsBusy);
         Require(vm.HasResult && vm.Selected.After == vm.PreviewBalanced && vm.Selected.Rows.Count > 0,
             vm.Status + vm.Selected?.Message);
+        Require(vm.Selected.ResultSettings.Contains("逐图自动选择") && vm.Selected.ResultSummary.Length > 0,
+            "missing resolution summary");
         await Layout(window, "result");
         window.Pages.SelectedIndex = 1;
         await Layout(window, "details");
@@ -132,13 +140,52 @@ internal static class UiSmoke
         vm.CancelCommand.Execute(null);
         await Until(() => !vm.IsBusy);
         Require(vm.Status.Contains("已取消") && Directory.GetFiles(vm.OutputDirectory).Length == 1, "cancel");
+        vm.Quality = 90;
         await vm.ImportAsync([Path.Combine(root, "invalid.PNG")]);
         vm.PreviewCommand.Execute(null);
         await Until(() => !vm.IsBusy);
         Require(vm.Cards.Count == 2 && vm.Cards[1].State == "试算失败" && vm.PreviewBalanced != "—"
-            && vm.PreviewLabel.Contains("1 张"), "partial batch estimate");
+            && vm.BalancedBenefit == benefit && vm.PreviewLabel.Contains("1 张"), "partial batch estimate");
+        window.Pages.SelectedIndex = 0;
+        window.Advanced.IsExpanded = true;
+        window.LimitToggle.IsChecked = true;
+        Require(vm.LimitEnabled && vm.AdaptiveLimit == 2048 && vm.PreviewBalanced == "—",
+            "enabling limit retained stale preview");
         vm.ClearCommand.Execute(null);
         Require(!vm.HasSelection && vm.Cards.Count == 0, "clear");
+        await vm.ImportAsync([sample]);
+        window.LimitBox.SelectedItem = 256;
+        Require(vm.AdaptiveLimit == 256, "manual ceiling binding");
+        vm.PreviewCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        var estimate = vm.PreviewQuality;
+        Require(estimate != "—", vm.Status);
+        window.Modes.SelectedIndex = 0;
+        window.EdgeBox.SelectedItem = 1024;
+        await Layout(window, "fixed");
+        Require(window.FixedPanel.Visibility == Visibility.Visible && window.Advanced.Visibility == Visibility.Collapsed,
+            "fixed mode controls");
+        Require(vm.Mode == 0 && vm.Edge == 1024 && vm.Limit == 256, "independent fixed edge");
+        window.Modes.SelectedIndex = 3;
+        Require(vm.Mode == 3 && vm.AdaptiveLimit == 256 && vm.PreviewQuality == estimate,
+            "switching modes lost ceiling or preview");
+        vm.CompressCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.HasResult && vm.Selected.After == estimate && vm.Selected.Rows.Count == 1,
+            "limited estimate mismatch");
+        Require(vm.Selected.ResultSettings.Contains("256 px"), "missing manual limit in detail summary");
+        Require(int.Parse(vm.Selected.Rows[0].After.Split('x')[0]) <= 256, "UI ignored ceiling");
+        await Layout(window, "advanced");
+        Require(window.FixedPanel.Visibility == Visibility.Collapsed && window.Advanced.Visibility == Visibility.Visible,
+            "adaptive mode controls");
+        window.LimitBox.SelectedItem = 512;
+        Require(vm.AdaptiveLimit == 512 && vm.PreviewQuality == "—", "stale preview after limit change");
+        vm.PreviewCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.PreviewQuality != "—", vm.Status);
+        window.LimitToggle.IsChecked = false;
+        Require(vm.AdaptiveLimit == 0 && vm.Limit == 512 && vm.Edge == 1024 && vm.PreviewQuality == "—",
+            "disabling ceiling lost settings or retained stale preview");
         window.Close();
         Console.WriteLine("WPF queue, preview, compression, detail, comparison and cancellation passed");
     }

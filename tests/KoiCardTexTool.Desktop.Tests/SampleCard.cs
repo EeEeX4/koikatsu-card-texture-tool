@@ -8,9 +8,9 @@ using KoiCardTexTool;
 internal static class SampleCard
 {
     // A synthetic coordinate with one referenced, non-uniform colour texture.
-    internal static byte[] Create()
+    internal static byte[] Create(int width = 180, int height = 120, byte[] texture = null)
     {
-        using var image = new Bitmap(180, 120);
+        using var image = new Bitmap(width, height);
         var random = new Random(42);
         for (int y = 0; y < image.Height; y++)
             for (int x = 0; x < image.Width; x++)
@@ -18,7 +18,7 @@ internal static class SampleCard
         using var pixels = new MemoryStream();
         image.Save(pixels, ImageFormat.Png);
         static byte[] Str(string value) => [0xd9, (byte)value.Length, .. Encoding.ASCII.GetBytes(value)];
-        byte[] dictionary = [0x81, 1, .. MP.Bin32(pixels.ToArray())];
+        byte[] dictionary = [0x81, 1, .. MP.Bin32(texture ?? pixels.ToArray())];
         byte[] bindings = [0x91, 0x82, .. Str("TexID"), 1, .. Str("Property"), .. Str("MainTex")];
         byte[] plugin = [0x81, .. Str("com.deathweasel.bepinex.materialeditor"), 0x92, 0, 0x82,
             .. Str("TextureDictionary"), .. MP.Bin32(dictionary),

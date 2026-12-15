@@ -38,23 +38,24 @@ internal sealed class EngineService
         return files.ToArray();
     }
 
-    private static ProcessingOptions Settings(int mode, bool own)
+    private static ProcessingOptions Settings(int mode, bool own, int edge)
     {
         if (mode is < 0 or > 3) throw new ArgumentOutOfRangeException(nameof(mode));
-        return new ProcessingOptions((AdaptiveMode)mode, own);
+        if (mode == 0 && edge <= 0) throw new ArgumentOutOfRangeException(nameof(edge));
+        return new ProcessingOptions((AdaptiveMode)mode, mode != 0 && own, edge);
     }
 
     private static Dictionary<string, Rule> Plan(int edge, int quality)
     {
         if (edge < 0) throw new ArgumentOutOfRangeException(nameof(edge));
         if (quality is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(quality));
-        return Classes.Order.ToDictionary(key => key, _ => new Rule("auto", edge));
+        return Classes.Order.ToDictionary(key => key, _ => new Rule("auto", edge) { Up = 0 });
     }
 
     internal static long[] Preview(string path, int edge, int quality, bool own, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return TexTool.CompareSizes(path, Plan(edge, quality), quality, 0, Settings(0, own), null, token, out _)
+        return TexTool.CompareSizes(path, Plan(edge, quality), quality, 0, Settings((int)AdaptiveMode.Compact, own, edge), null, token, out _)
             .Select(result => result.CardAfter).ToArray();
     }
 
@@ -62,7 +63,7 @@ internal sealed class EngineService
         int quality, bool own, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var settings = Settings(mode, own);
+        var settings = Settings(mode, own, edge);
         var plan = Plan(edge, quality);
         var directory = Directory.CreateDirectory(outputDirectory).FullName;
         var stem = Path.GetFileNameWithoutExtension(path) + "_compressed";
@@ -81,7 +82,7 @@ internal sealed class EngineService
             var check = CardDiagnostics.Inspect(staged, null, _ => { }, Cancelled);
             token.ThrowIfCancellationRequested();
             if (check.Code != 0) throw new InvalidDataException(check.Error ?? "输出卡结构异常");
-            var rows = result.Stats.Select(s => new DetailRow(s.Id?.ToString() ?? "", s.Cls, s.Before,
+            var rows = result.Stats.Select(s => new DetailRow(s.Id?.ToString() ?? "", Classes.Short(s.Cls), s.Before,
                 s.After, s.Fmt is "keep" or "orig" ? s.SourceFormat ?? s.Fmt : s.Fmt.TrimEnd('*'),
                 s.InBytes, s.OutBytes, s.InBytes - s.OutBytes, s.Protection switch
                 {
@@ -89,7 +90,7 @@ internal sealed class EngineService
                     "alpha" => "透明细线",
                     "ink" => "明暗细线",
                     _ => "—"
-                }, Decision(s), s.EncodedMae)).ToArray();
+                }, Decision(s, mode, edge), s.EncodedMae)).ToArray();
 
             // Publish only after validation. A concurrent writer can win any individual name.
             for (int i = 1; ; i++)
@@ -105,7 +106,7 @@ internal sealed class EngineService
         finally { File.Delete(staged); }
     }
 
-    private static string Decision(TexStat stat) => stat.Choice switch
+    private static string Decision(TexStat stat, int mode, int edge) => stat.Choice switch
     {
         "failed" => "解码失败，保留原图",
         "unsupported" => "不支持的格式",
@@ -117,7 +118,11 @@ internal sealed class EngineService
         _ when stat.Fmt == "keep" => "按规则保留",
         _ when stat.Fmt == "orig" => "沿用原数据",
         _ when stat.Fmt.EndsWith('*') => "保留源像素",
-        _ => "按设置处理"
+        _ when mode == 0 => "固定上限",
+        _ when edge > 0 && stat.Before != stat.After &&
+            (stat.After.StartsWith($"{edge}x") || stat.After.EndsWith($"x{edge}")) => "达到手动上限",
+        _ when stat.Before == stat.After => "原尺寸重编码",
+        _ => "逐图自动选择"
     };
 
     internal static string Check(string path, CancellationToken token = default)

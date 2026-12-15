@@ -67,7 +67,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Surface" Padding="12,6" CornerRadius="7" Background="#F4F7F6"
+                    <Border x:Name="Surface" Padding="12,4" CornerRadius="7" Background="#F4F7F6"
                             BorderThickness="1" BorderBrush="Transparent">
                         <ContentPresenter/>
                     </Border>
@@ -154,5 +154,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <BooleanToVisibilityConverter x:Key="VisibleWhenTrue"/>
+    <Style x:Key="FixedResolution" TargetType="DockPanel">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsAdaptive}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>
