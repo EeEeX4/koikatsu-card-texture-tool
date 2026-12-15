@@ -81,9 +81,14 @@ namespace KoiCardTexTool
             _ => throw new ArgumentException("adaptive=0|compact|balanced|quality (1=quality)")
         };
 
+        internal static int Choose(Bitmap bitmap, string cls, int baseline, bool opaque, int pngBytes,
+                                   AdaptiveMode mode = AdaptiveMode.Quality) =>
+            Choose(bitmap, cls, baseline, opaque, pngBytes, mode, out _);
+
         internal static unsafe int Choose(Bitmap bitmap, string cls, int baseline, bool opaque, int pngBytes,
-                                          AdaptiveMode mode = AdaptiveMode.Quality)
+                                          AdaptiveMode mode, out string protection)
         {
+            protection = null;
             int w = bitmap.Width, h = bitmap.Height, edge = Math.Max(w, h);
             if (mode == AdaptiveMode.Off || baseline <= 0 || edge <= baseline) return baseline;
 
@@ -93,6 +98,9 @@ namespace KoiCardTexTool
                 (mode == AdaptiveMode.Balanced && pngBytes <= 128 * 1024))) return edge;
             if (w < 2 || h < 2) return edge;
 
+            bool inspect = mode == AdaptiveMode.Balanced && cls == "maintex" && edge >= 512 &&
+                baseline < 2048 && w >= 8 && h >= 8;
+            int probes = 0, narrow = 0, crossings = 0, ink = 0, linked = 0, smooth = 0;
             int samples = 0, strong = 0, alpha = 0;
             int dx = Math.Max(1, w / 128), dy = Math.Max(1, h / 128);
             int radius = Math.Clamp(edge / baseline, 1, 8);
@@ -116,8 +124,63 @@ namespace KoiCardTexTool
                             { strong++; break; }
                     }
                 }
+                if (inspect)
+                {
+                    // One jittered sample per cell. A narrow stroke has similar colours
+                    // on either side, unlike a silhouette. Ignore RGB hidden by alpha.
+                    uint seed = 913;
+                    int sx = (w + 191) / 192, sy = (h + 191) / 192;
+                    for (int y = 2; y < h - 2; y += sy)
+                    for (int x = 2; x < w - 2; x += sx)
+                    {
+                        seed = unchecked(seed * 1664525u + 1013904223u);
+                        int u = x + (int)((seed >> 16) % Math.Min(sx, w - 2 - x));
+                        seed = unchecked(seed * 1664525u + 1013904223u);
+                        int v = y + (int)((seed >> 16) % Math.Min(sy, h - 2 - y));
+                        byte* p = (byte*)data.Scan0 + v * data.Stride + 4 * u;
+                        probes++;
+                        if (Math.Abs(p[3] - p[7]) < 15) smooth++;
+
+                        bool a = !opaque && Cut(p, 8);
+                        bool b = !opaque && Cut(p, 2 * data.Stride);
+                        if (a || b)
+                        {
+                            narrow++;
+                            if (a && b) crossings++;
+                            if (Continuous(p, data.Stride + 4, true) || Continuous(p, data.Stride - 4, true) ||
+                                (a && Continuous(p, data.Stride, true)) ||
+                                (b && Continuous(p, 4, true))) linked++;
+                        }
+                        if (!opaque && p[3] < 224) continue;
+                        bool horizontal = Ink(p, 8), vertical = Ink(p, 2 * data.Stride);
+                        if ((horizontal && Continuous(p, data.Stride, false)) ||
+                            (vertical && Continuous(p, 4, false)) ||
+                            ((horizontal || vertical) &&
+                             (Continuous(p, data.Stride + 4, false) || Continuous(p, data.Stride - 4, false)))) ink++;
+                    }
+                }
             }
             finally { bitmap.UnlockBits(data); }
+
+            static bool Ridge(int c, int l, int r) =>
+                Math.Abs(l - r) < 60 && Math.Abs(c - l) >= 80 && Math.Abs(c - r) >= 80;
+            static int Light(byte* p) => (p[0] + 2 * p[1] + p[2]) / 4;
+            static bool Cut(byte* p, int step) => Ridge(p[3], p[3 - step], p[3 + step]);
+            // Follow a stroke along its tangent to avoid treating random speckle as line art.
+            static bool Continuous(byte* p, int step, bool alpha)
+            {
+                for (int offset = -2; offset <= 2; offset++)
+                {
+                    if (offset == 0) continue;
+                    byte* q = p + offset * step;
+                    if (alpha ? Math.Abs(q[3] - p[3]) > 40 :
+                        q[3] < 224 || Math.Abs(Light(q) - Light(p)) > 32) return false;
+                }
+                return true;
+            }
+            static bool Ink(byte* p, int step) =>
+                p[3] >= 224 && p[3 - step] >= 224 && p[3 + step] >= 224 &&
+                Ridge(Light(p), Light(p - step), Light(p + step));
 
             bool dataMap = Resample.IsDataClass(cls);
             // Compact spends extra pixels only on frequent, sharp transparency transitions.
@@ -128,7 +191,18 @@ namespace KoiCardTexTool
             {
                 bool protect = sparse || alpha * 100 >= samples ||
                     (dataMap ? strong * 10 >= samples : strong * 5 >= samples);
-                return protect ? (int)Math.Min(edge, 2L * baseline) : baseline;
+                int initial = protect ? (int)Math.Min(edge, 2L * baseline) : baseline;
+                if (!inspect || probes < 1024 || initial >= 2048) return initial;
+                // Dense perforations have sharp two-axis peaks on a mostly smooth
+                // field. Exclude random alpha noise, even when peaks are frequent.
+                bool mesh = narrow * 100 >= probes * 3 && crossings * 200 >= probes && smooth * 2 > probes;
+                bool thin = narrow * 10000 >= probes * 8 && narrow >= 24 && linked * 6 >= narrow && smooth * 2 > probes;
+                bool lines = ink * 500 >= probes && ink >= 32;
+                if (!mesh && !thin && !lines) return initial;
+                int preferred = (int)Math.Min(Math.Min(edge, 2048), baseline * (mesh ? 4L : thin ? 3L : 2L));
+                if (preferred <= initial) return initial;
+                protection = mesh ? "mesh" : thin ? "alpha" : "ink";
+                return preferred;
             }
             int factor = alpha * 100 >= samples || (dataMap && strong * 10 >= samples) ? 4
                        : dataMap || strong * 20 >= samples || alpha * 500 >= samples ? 2 : 1;

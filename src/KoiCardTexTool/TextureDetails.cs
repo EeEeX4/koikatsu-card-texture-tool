@@ -70,7 +70,8 @@ namespace KoiCardTexTool
             Column("output", "输出 B", 100, typeof(long));
             Column("saved", "节省 B", 100, typeof(long));
             Column("error", "MAE", 80, typeof(double));
-            Column("why", "处理依据", 165);
+            Column("why", "处理依据", 180);
+            Column("protection", "细节保护", 150);
             Column("props", "材质属性", 260);
             for (int i = 0; i < rows.Count; i++)
                 cards.Items.Add($"{i + 1}   {Path.GetFileName(rows[i].Source)}   ·   {rows[i].Source}");
@@ -96,6 +97,14 @@ namespace KoiCardTexTool
             _ => "按设置处理"
         });
 
+        internal static string Protection(TexStat stat) => stat.Protection switch
+        {
+            "mesh" => L.T("密集镂空"),
+            "alpha" => L.T("透明细线"),
+            "ink" => L.T("明暗细线"),
+            _ => "—"
+        };
+
         void RefreshRows()
         {
             grid.Rows.Clear();
@@ -108,7 +117,7 @@ namespace KoiCardTexTool
                 output += s.OutBytes;
                 grid.Rows.Add(s.Id?.ToString(), s.Cls, s.Before, s.After,
                     s.Fmt is "keep" or "orig" ? s.SourceFormat ?? s.Fmt : s.Fmt.TrimEnd('*'), s.InBytes, s.OutBytes,
-                    s.InBytes - s.OutBytes, s.EncodedMae, Reason(s), s.Props);
+                    s.InBytes - s.OutBytes, s.EncodedMae, Reason(s), Protection(s), s.Props);
             }
             summary.Text = L.F("显示 {0} 张贴图    {1} → {2}    节省 {3} B",
                 grid.Rows.Count, TexTool.Human(input), TexTool.Human(output), (input - output).ToString("N0"));

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 均衡档细节保护 / Balanced fine-detail protection
+
+- 均衡档对主颜色贴图采样透明度与亮度，识别密集镂空、透明细线和明暗细线。命中后提高初选分辨率，新增保护不会超过源尺寸或 2048 长边。普通轮廓、隐藏 RGB、法线和遮罩不应用这条新规则。
+- 额外 25% 预算按保护后的初选贴图体积计算，复杂服装可能增大。建议先试算三档，再在压缩明细的“细节保护”列查看触发原因。识别是启发式判断，不能保证所有细线都被保留。
+- Balanced samples main textures for dense transparency and fine alpha or brightness strokes. Protection may raise the baseline before the 25% upgrade allowance is calculated. Check the size preview and the Detail protection column. Compact, Quality and data-map handling are unchanged.
+
 ### 编码后误差和压缩明细 / Encoded error and texture details
 
 - 均衡档先用缩放结果筛选颜色贴图，再从实际编码字节复核通过初筛的候选。使用预乘透明度的颜色和透明度通道采样平均绝对误差（MAE），保留源像素的结果按零误差处理。仅通过复核的提升进入原有 25% 预算分配。格式选择仍遵循原设置。

@@ -1621,6 +1621,10 @@ namespace KoiCardTexTool
             Add("原始 B", "Input B", "元 B");
             Add("输出 B", "Output B", "出力 B");
             Add("节省 B", "Saved B", "削減 B");
+            Add("细节保护", "Detail protection", "細部保護");
+            Add("密集镂空", "Dense mesh", "高密度の網目");
+            Add("透明细线", "Alpha strokes", "透過の細線");
+            Add("明暗细线", "Contrast lines", "明暗の細線");
             Add("处理依据", "Decision", "選択理由");
             Add("材质属性", "Properties", "プロパティ");
             Add("预算分配后保留初选", "Baseline within budget", "予算内で初期値を維持");

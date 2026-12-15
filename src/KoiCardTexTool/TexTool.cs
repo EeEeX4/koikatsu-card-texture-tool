@@ -141,7 +141,7 @@ namespace KoiCardTexTool
         public long InBytes, OutBytes;
         internal bool PreferPacked;
         internal double? EncodedMae;
-        internal string Choice, SourceFormat;
+        internal string Choice, SourceFormat, Protection;
     }
 
     /// <summary>一张贴图的处理产出（贴图级并行的单位）。所有原本写进 RepackResult 的计数都先记在这里，
@@ -158,7 +158,7 @@ namespace KoiCardTexTool
         {
             var job = new TexJob
             {
-                Key = Key, St = new TexStat { SourceFormat = St.SourceFormat, Id = St.Id, Cls = St.Cls, InBytes = St.InBytes, Props = St.Props },
+                Key = Key, St = new TexStat { Protection = St.Protection, SourceFormat = St.SourceFormat, Id = St.Id, Cls = St.Cls, InBytes = St.InBytes, Props = St.Props },
                 NShaderJpeg = NShaderJpeg, NForcedAlphaLost = NForcedAlphaLost, NOwnProtected = NOwnProtected,
                 NUpBlockedCap = NUpBlockedCap, NUpBlockedData = NUpBlockedData, PresetMatched = PresetMatched
             };

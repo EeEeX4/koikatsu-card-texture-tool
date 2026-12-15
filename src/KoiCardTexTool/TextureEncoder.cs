@@ -223,8 +223,11 @@ namespace KoiCardTexTool
                                 }
                                 if (options.Adaptive != AdaptiveMode.Off && up <= 1 && cap > 0 && cap < Math.Max(w, h))
                                 {
+                                    string reason = prior?.St.Protection;
                                     int next = prior?.Sample.Edge ?? AdaptiveResolution.Choose(argb, cls, cap, flatAlpha,
-                                        fmt == TexFmt.Png ? v.Len : 0, options.Adaptive);
+                                        fmt == TexFmt.Png ? v.Len : 0, options.Adaptive, out reason);
+                                    st.Protection = reason;
+                                    if (reason != null) lg($"  [fine-line] TexID {key} {reason} floor={next}");
                                     if (next != cap)
                                         lg($"  [adaptive] TexID {key} ({cls}) {cap} -> {next}");
                                     cap = next;
