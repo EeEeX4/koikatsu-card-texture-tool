@@ -57,7 +57,7 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
         }
     }
 
-    private const string OutputFolder = "KoiTexture-Output";
+    private const string OutputFolder = TexTool.DesktopOutputFolder;
     private CancellationTokenSource? active;
     private CardItem? selected;
     private int mode = 2, edge = 512, limit = 2048, quality = 90;
@@ -74,6 +74,7 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
             if (!Set(ref report, value)) return;
             Notify(nameof(ShowReport));
             Notify(nameof(CanReveal));
+            Notify(nameof(OpenLabel));
             Notify(nameof(ShowOptions));
             Notify(nameof(CanRetry));
         }
@@ -110,6 +111,7 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
             Editor.CardChanged();
             Notify(nameof(HasSelection));
             Notify(nameof(CanReveal));
+            Notify(nameof(OpenLabel));
             Notify(nameof(HasResult));
             CommandManager.InvalidateRequerySuggested();
         }
@@ -167,7 +169,8 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
     }
 
     public bool HasSelection => Selected != null;
-    internal string RevealPath => Report is { SingleFolderOutput.Length: > 0 } r ? r.SingleFolderOutput : Selected?.Output ?? "";
+    internal string RevealPath => Report?.OutputFor(Selected) ?? Selected?.Output ?? "";
+    public string OpenLabel => Report?.LabelFor(Selected) ?? Texts.Get("OpenOutput");
     public bool CanReveal => RevealPath.Length > 0;
     public bool HasResult => Selected is { Output.Length: > 0 };
     private void CurrentChanged(object? sender, PropertyChangedEventArgs e)
@@ -176,6 +179,7 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
         {
             Notify(nameof(HasResult));
             Notify(nameof(CanReveal));
+            Notify(nameof(OpenLabel));
         }
     }
 
@@ -422,30 +426,36 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
         Status = "正在查找卡片…";
         bool recurse = Recursive;
         string output = OutputDirectory.Trim();
+        // An invalid save path should not prevent importing or inspecting the sources.
+        if (output.Length != 0)
+        {
+            try { output = Path.GetFullPath(output); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { output = ""; }
+        }
         var inputs = paths.ToArray();
         var known = Cards.Select(c => c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         int failed = 0;
-        string error = "";
+        string error = "", failedPath = "";
         var found = await Task.Run(() =>
         {
             var items = new List<CardItem>();
-            var explicitFiles = inputs.Where(File.Exists).Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string? excluded = output.Length == 0 ? null : Path.GetFullPath(output);
-            if (excluded != null && !Path.EndsInDirectorySeparator(excluded)) excluded += Path.DirectorySeparatorChar;
-            foreach (var file in EngineService.Discover(inputs, recurse, token))
+            void RecordError(string path, Exception ex)
+            {
+                failed++;
+                failedPath = path;
+                error = Texts.ErrorLabel(ex);
+            }
+            foreach (var file in EngineService.Discover(inputs, recurse, token, output, RecordError))
             {
                 token.ThrowIfCancellationRequested();
                 try
                 {
                     var info = new FileInfo(file);
                     string full = info.FullName;
-                    if (!explicitFiles.Contains(full) && (info.DirectoryName!.Split(Path.DirectorySeparatorChar)
-                        .Contains(OutputFolder, StringComparer.OrdinalIgnoreCase)
-                        || (excluded != null && full.StartsWith(excluded, StringComparison.OrdinalIgnoreCase)))) continue;
                     if (!known.Add(full)) continue;
                     items.Add(new CardItem(full, info.Length, info.LastWriteTimeUtc, CardCover.Inspect(full)));
                 }
-                catch (Exception ex) { failed++; error = ex.Message; }
+                catch (Exception ex) { RecordError(file, ex); }
             }
             return items;
         }, token);
@@ -473,8 +483,12 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
         }
         int issues = found.Count(c => c.NeedsAttention);
         if (issues > 0) Selected = found.First(c => c.NeedsAttention);
-        Status = failed > 0 ? $"新增 {found.Count} 张，读取失败 {failed} 张 · {error}"
-            : found.Count == 0 ? "未找到新的卡片，已跳过重复项和输出目录" : issues > 0 ? Texts.F("IssuesN", issues) : "";
+        if (failed > 0)
+        {
+            int added = found.Count;
+            SetStatus(() => Texts.F("ImportErrors", added, failed, $"{failedPath} · {Texts.T(error)}"));
+        }
+        else Status = found.Count == 0 ? "未找到新的卡片，已跳过重复项和输出目录" : issues > 0 ? Texts.F("IssuesN", issues) : "";
     });
 
     private async Task ProcessAsync(BatchAction action, CancellationToken token, CardItem[]? pending = null)
@@ -514,6 +528,9 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
         }
         for (int i = 0; i < batch.Length; i++)
         {
+            // Invalid cards can fail synchronously. Give input and Cancel a turn even then.
+            if (i > 0 && i % 32 == 0) await System.Windows.Threading.Dispatcher.Yield(
+                System.Windows.Threading.DispatcherPriority.Background);
             if (token.IsCancellationRequested) Finish(true);
             token.ThrowIfCancellationRequested();
             var card = batch[i];
@@ -530,6 +547,7 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
                 if (action == BatchAction.Estimate)
                 {
                     var sizes = await Task.Run(() => EngineService.Preview(path, adaptiveLimit, q, o, token, rules, progress), token);
+                    card.CheckSource();
                     for (int k = 0; k < 3; k++) totals[k] += sizes[k];
                     includedBytes += card.Bytes;
                     card.Update(CardState.EstimatedCard);
@@ -549,7 +567,7 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
                 {
                     string folder = output.Length > 0 ? output : Path.Combine(Path.GetDirectoryName(path)!, OutputFolder);
                     var result = await Task.Run(() =>
-                        EngineService.Compress(path, folder, m, m == 0 ? e : adaptiveLimit, q, m != 0 && o, token, rules, progress), token);
+                        EngineService.Compress(path, folder, m, m == 0 ? e : adaptiveLimit, q, m != 0 && o, token, rules, progress, card.CheckSource), token);
                     card.Result(result, settings);
                     card.Update(CardState.DoneCard, result.Output);
                     firstOutput ??= card;
@@ -564,8 +582,7 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
             catch (Exception ex)
             {
                 failed++;
-                string reason = card.Problem.Length > 0 ? card.Problem : ex is UnauthorizedAccessException ?
-                    "无法读取卡片或写入文件。请检查文件权限，或更改保存位置。" : ex.Message;
+                string reason = card.Problem.Length > 0 ? card.Problem : Texts.ErrorLabel(ex);
                 if (reason.Contains("KKEx 长度")) reason += "。请在工具箱中选择“检查与修复”。";
                 card.Update(failure, reason);
             }

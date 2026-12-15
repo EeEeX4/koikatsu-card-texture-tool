@@ -12,28 +12,32 @@ internal sealed record DetailRow(string Id, string Kind, string Before, string A
 
 internal sealed class EngineService
 {
-    internal static IReadOnlyList<string> Discover(IEnumerable<string> paths, bool recursive, CancellationToken token = default)
+    internal static IReadOnlyList<string> Discover(IEnumerable<string> paths, bool recursive,
+        CancellationToken token = default, string output = null, Action<string, Exception> onError = null)
     {
         var files = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = recursive,
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint,
-            MatchCasing = MatchCasing.CaseInsensitive
-        };
         foreach (var item in paths)
         {
+            token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(item)) continue;
-            var path = Path.GetFullPath(item);
-            if (Directory.Exists(path))
-                foreach (var file in Directory.EnumerateFiles(path, "*.png", options))
+            try
+            {
+                string path = Path.GetFullPath(item);
+                if (Directory.Exists(path))
                 {
-                    token.ThrowIfCancellationRequested();
-                    files.Add(file);
+                    foreach (var file in TexTool.DiscoverCards(path, output, recursive, token, onError))
+                        files.Add(file.Src);
                 }
-            else if (File.Exists(path) && Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
-                files.Add(path);
+                else if (File.Exists(path))
+                {
+                    if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase)) files.Add(path);
+                }
+                else onError?.Invoke(path, new FileNotFoundException(Texts.Get("PathUnavailable", 0)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                onError?.Invoke(item, ex);
+            }
         }
         return files.ToArray();
     }
@@ -62,11 +66,13 @@ internal sealed class EngineService
 
     internal static RunResult Compress(string path, string outputDirectory, int mode, int edge,
         int quality, bool own, CancellationToken token,
-        IReadOnlyDictionary<long, TextureOverride> overrides = null, Action<int, int, int> progress = null)
+        IReadOnlyDictionary<long, TextureOverride> overrides = null, Action<int, int, int> progress = null,
+        Action verifySource = null)
     {
         token.ThrowIfCancellationRequested();
         var settings = Settings(mode, own, edge, overrides);
         var plan = Plan(edge, quality);
+        if (File.Exists(outputDirectory)) throw new IOException(Texts.Get("OutputIsFile", 0));
         var directory = Directory.CreateDirectory(outputDirectory).FullName;
         var stem = Path.GetFileNameWithoutExtension(path) + "_compressed";
         var staged = Path.Combine(directory, $".kk-{Guid.NewGuid():N}.tmp");
@@ -78,12 +84,14 @@ internal sealed class EngineService
                 progress == null ? null : (done, total) => progress(0, done, total), Cancelled);
             token.ThrowIfCancellationRequested();
             if (result.Rc == 5) throw new OperationCanceledException(token);
+            if (result.FileErrorCode is int code) throw new IOException(result.Reason, code);
             if (result.Rc != 0 || result.Copied)
                 throw new InvalidDataException(string.IsNullOrWhiteSpace(result.Reason) ? "没有可压缩的贴图" : result.Reason);
             if (!result.Verified(out _) || new FileInfo(staged).Length != result.CardAfter)
                 throw new InvalidDataException("输出卡校验失败");
             var check = CardDiagnostics.Inspect(staged, null, _ => { }, Cancelled);
             token.ThrowIfCancellationRequested();
+            if (check.FileErrorCode is int checkCode) throw new IOException(check.Error, checkCode);
             if (check.Code != 0) throw new InvalidDataException(check.Error ?? "输出卡结构异常");
             var rows = result.Stats.Select(s => new DetailRow(s.Id?.ToString() ?? "", Classes.Short(s.Cls), s.Before,
                 s.After, s.Fmt is "keep" or "orig" ? s.SourceFormat ?? s.Fmt : s.Fmt.TrimEnd('*'),
@@ -95,6 +103,7 @@ internal sealed class EngineService
                     _ => "—"
                 }, Decision(s, mode, settings), s.EncodedMae)).ToArray();
 
+            verifySource?.Invoke();
             // Publish only after validation. A concurrent writer can win any individual name.
             for (int i = 1; ; i++)
             {

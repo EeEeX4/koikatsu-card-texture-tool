@@ -9,7 +9,9 @@ namespace KoiCardTexTool
         {
             using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
-                var b = new byte[fs.Length];
+                long length = fs.Length;
+                if (length > Array.MaxLength) throw new InvalidDataException("这张卡超过了工具可读取的大小。");
+                var b = new byte[length];
                 int off = 0;
                 while (off < b.Length)
                 {
@@ -17,6 +19,7 @@ namespace KoiCardTexTool
                     if (n <= 0) throw new EndOfStreamException("读取卡片时文件长度发生变化");
                     off += n;
                 }
+                if (fs.Length != length) throw new EndOfStreamException("读取卡片时文件长度发生变化");
                 System.Threading.Interlocked.Increment(ref TexTool.FullReads);
                 System.Threading.Interlocked.Add(ref TexTool.FullReadBytes, b.Length);
                 return b;

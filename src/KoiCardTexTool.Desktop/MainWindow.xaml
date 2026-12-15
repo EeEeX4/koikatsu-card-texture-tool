@@ -34,7 +34,7 @@
                     <TextBlock Margin="14,0,12,0" Text="KoiCardTexTool" FontFamily="Segoe UI" FontSize="22"
                                FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource HeaderText}"/>
                     <Border Background="{DynamicResource HeaderBadge}" CornerRadius="5" Padding="8,4" VerticalAlignment="Center">
-                        <TextBlock Text="2.0  PREVIEW 9" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}"/>
+                        <TextBlock Text="2.0  PREVIEW 10" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}"/>
                     </Border>
                 </StackPanel>
             </DockPanel>
@@ -351,7 +351,7 @@
                     <Border Grid.Column="1" Style="{StaticResource Panel}" Padding="22,20" Visibility="{Binding ShowReport, Converter={StaticResource VisibleWhenTrue}}">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Bottom" Margin="0,15,0,0">
-                                <Button Content="{Binding Report.OpenLabel}" Visibility="{Binding Report.HasOutput, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"
+                                <Button Content="{Binding OpenLabel}" Visibility="{Binding Report.HasOutput, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"
                                         Click="Reveal" Style="{StaticResource Primary}" Padding="6,13" FontSize="16" IsEnabled="{Binding CanReveal}"/>
                                 <Button Content="{Binding RetryLabel}" Command="{Binding RetryCommand}" Margin="0,9,0,0" Visibility="{Binding CanRetry, Converter={StaticResource VisibleWhenTrue}}"/>
                                 <UniformGrid Columns="2" Margin="0,10,0,0">
@@ -363,6 +363,9 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding Report.Title}" FontSize="23" FontWeight="SemiBold" Margin="0,8,0,10"/>
                                     <TextBlock Text="{Binding Report.Counts}" Style="{StaticResource Hint}"/>
+                                    <Button x:Name="FailureButton" Click="ShowFailure" Content="{tr:Loc ShowFailure}"
+                                            Visibility="{Binding Report.HasFailures, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"
+                                            Margin="0,12,0,0"/>
                                     <Border Background="{DynamicResource TintBrush}" CornerRadius="10" Padding="20" Margin="0,22,0,0"
                                             Visibility="{Binding Report.HasOutput, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}">
                                         <StackPanel>

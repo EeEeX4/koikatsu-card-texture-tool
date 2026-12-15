@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using static KoiCardTexTool.TexTool;
 
 namespace KoiCardTexTool
@@ -27,7 +28,15 @@ namespace KoiCardTexTool
                 res.Rc = 2; res.Reason = RepackResult.RcText(2); return res;
             }
 
-            var document = CardDocument.Open(b);
+            CardDocument document;
+            try { document = CardDocument.Open(b); }
+            catch (InvalidDataException ex) when (!preview && options.CopySkipped)
+            {
+                // Only an input parse failure qualifies. Never turn cancellation,
+                // write errors or failed output verification into successful copies.
+                SkipCopy.TryCopy(src, dst, res, log, ex.Message, b, cancel, options.CopySkipped);
+                return res;
+            }
             if (!PresetMatcher.TryMatch(preset, b, res, log, out bool uniformMode, out string hint))
             {
                 if (!preview && SkipCopy.TryCopy(src, dst, res, log, res.Reason, b, cancel, options.CopySkipped)) return res;

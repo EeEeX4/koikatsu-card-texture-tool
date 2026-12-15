@@ -157,6 +157,14 @@ internal static class UiSmoke
         Require(vm.Report.RetryItems.SequenceEqual([second]), "retry snapshot contains wrong cards");
         window.LanguagePicker.SelectedIndex = 1;
         await Layout(window, "result-en");
+        Require(window.FailureButton.Visibility == Visibility.Visible,
+            "missing failure navigation");
+        window.FailureButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        await Layout(window, "failure-en", 1040, 680);
+        Require(vm.Search == "" && vm.Filter == 3 && vm.Selected == second && second.HasMessage &&
+            vm.Matches.SequenceEqual([second]) && vm.MarkedCount == 2 && vm.CanRetry,
+            "navigating to hidden failure changed retry scope");
+        Require(vm.RevealPath == first.Output, "failed selection lost the successful output");
         Require(!vm.Status.Contains("成功") && !vm.Report.Counts.Contains("成功"), "stale translated report");
         window.LanguagePicker.SelectedIndex = 0;
         var output = first.Output;
@@ -524,6 +532,95 @@ internal static class UiSmoke
         Console.WriteLine("Viewer alpha, cancellation, themes and cross-card preset checks passed");
     }
 
+    static async Task VerifyRecovery(MainWindow window, WorkspaceViewModel vm, string root)
+    {
+        window.QueuePage.IsSelected = true;
+        vm.ClearCommand.Execute(null);
+        vm.Gallery = false;
+        vm.Recursive = true;
+        vm.Mode = 2;
+        string input = Directory.CreateDirectory(Path.Combine(root, "recovery-mix")).FullName;
+        var sample = SampleCard.Create();
+        string CardIn(string sub)
+        {
+            string path = Path.Combine(Directory.CreateDirectory(Path.Combine(input, sub)).FullName, "same.png");
+            File.WriteAllBytes(path, sample);
+            return path;
+        }
+        string first = CardIn("a"), second = CardIn("b"), locked = CardIn("c");
+        string generated = CardIn("previous");
+        TexTool.MarkOut(Path.GetDirectoryName(generated));
+        CardIn("batch[zip]");
+        CardIn("KoiTexture-Output");
+        string missing = Path.Combine(root, "gone-now.png");
+        vm.OutputDirectory = root;
+        await vm.ImportAsync([missing, input, first]);
+        Require(vm.Cards.Count == 3 && vm.Status.Contains("gone-now.png"),
+            "unreadable input or parent output swallowed valid siblings");
+        await vm.ImportAsync([generated]);
+        Require(vm.Cards.Count == 4, "explicitly selected generated card was ignored");
+        vm.ClearCommand.Execute(null);
+        vm.OutputDirectory = "";
+        await vm.ImportAsync([input]);
+        Require(vm.Cards.Count == 3, "generated subtrees were rescanned");
+        vm.Search = "does-not-match";
+        using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            vm.CompressCommand.Execute(null);
+            await Until(() => !vm.IsBusy);
+        }
+        Require(vm.Report is { Completed: 2, Failed: 1 } && vm.CanRetry && File.Exists(vm.RevealPath) &&
+            vm.Selected == null, "missing multi-folder fallback after hidden failure");
+        var written = vm.Cards.Take(2).Select(c => c.Output).ToArray();
+        vm.Gallery = true;
+        window.FailureButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        await Layout(window, "locked", 1050, 700);
+        Require(vm.Selected?.Path == locked && vm.Tiles.Contains(vm.Selected) &&
+            vm.Selected.NeedsAttention && File.Exists(vm.RevealPath), "failure not visible in gallery");
+        Require(vm.Selected.Message == Texts.Get("FileBusy", 0), "file lock lost its diagnostic");
+        for (int lang = 0; lang < 4; lang++)
+        {
+            window.LanguagePicker.SelectedIndex = lang;
+            Require(Texts.T(vm.Selected.Message) == Texts.Get("FileBusy"), "file lock translation");
+        }
+        window.LanguagePicker.SelectedIndex = 0;
+        vm.RetryCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.Report is { Completed: 1, Failed: 0 } && vm.Cards.Take(2).Select(c => c.Output).SequenceEqual(written)
+            && vm.Cards.All(c => File.Exists(c.Output)), "retry replaced valid siblings");
+
+        vm.ClearCommand.Execute(null);
+        vm.Gallery = false;
+        vm.OutputDirectory = first; // Existing file cannot be used as a directory.
+        await vm.ImportAsync([second]);
+        vm.CompressCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.Report is { Completed: 0, Failed: 1 } && vm.CanRetry && !vm.CanReveal &&
+            File.ReadAllBytes(first).SequenceEqual(sample), "failed output overwrote an input");
+        Require(vm.Selected.Message == Texts.Get("OutputIsFile"), "unclear output path error");
+        vm.OutputDirectory = Path.Combine(root, "alternate");
+        vm.RetryCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.Report is { Completed: 1, Failed: 0 } && File.Exists(vm.RevealPath) &&
+            !Directory.EnumerateFiles(input, "*.tmp", SearchOption.AllDirectories).Any(), "alternate folder retry");
+        Console.WriteLine("Mixed import, locked source, hidden failures, multiple outputs and destination retry passed");
+
+        // No valid item means every failure completes synchronously. Cancellation must still be serviced.
+        vm.ClearCommand.Execute(null);
+        string broken = Directory.CreateDirectory(Path.Combine(root, "broken-queue")).FullName;
+        for (int i = 0; i < 128; i++) File.WriteAllBytes(Path.Combine(broken, $"broken-{i}.png"), []);
+        await vm.ImportAsync([broken]);
+        Require(vm.Cards.Count == 128 && !vm.CompressCommand.CanExecute(null), "bad files enabled compression");
+        vm.CheckCommand.Execute(null);
+        Require(vm.IsBusy && vm.CancelCommand.CanExecute(null), "invalid queue blocked cancellation");
+        vm.CancelCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        int errors = vm.Cards.Count(c => c.State == CardState.CheckFailed);
+        Require(errors > 0 && errors < vm.Cards.Count && vm.Progress < 100, "cancel did not stop invalid queue");
+        vm.ClearCommand.Execute(null);
+        Console.WriteLine("Cancellation while checking 128 malformed files passed");
+    }
+
     static async Task Verify(string path, string root, string sample)
     {
         var window = new MainWindow([]);
@@ -673,6 +770,7 @@ internal static class UiSmoke
         await VerifyRecovery(root);
         await VerifyDiagnostics(window, vm, root);
         await VerifyEditor(window, vm, root);
+        await VerifyRecovery(window, vm, root);
         window.Close();
         Console.WriteLine("WPF queue, preview, compression, detail, comparison and cancellation passed");
     }

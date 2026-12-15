@@ -58,6 +58,84 @@ internal static class CliIsolation
             "Low memory batch " + report);
         Require(CommandLine.Execute(["compress", sample, Path.Combine(root, "default.png"), "own=0",
             "adaptive=compact"], TextWriter.Null) == 0, "Named flags without positional limits");
+        var plan = Path.Combine(root, "options.json");
+        const string original = "{\"maintex\":{\"format\":\"png\",\"size\":256}}";
+        File.WriteAllText(plan, original);
+        foreach (string flag in new[] { "plan=", "PRESET=" })
+        {
+            int rc = CommandLine.Execute(["compress", sample, Path.Combine(root, "unused.png"),
+                flag + plan, "log=" + Path.Combine(root, ".", "options.json")], TextWriter.Null);
+            Require(rc == 1 && File.ReadAllText(plan) == original, "Log overwrote processing config");
+        }
+        var newPlan = Path.Combine(root, "new.json");
+        Require(CommandLine.Execute(["preset", sample, newPlan, "log=" + newPlan], TextWriter.Null) == 1 &&
+            !File.Exists(newPlan), "log created in place of output");
+        var input = Directory.CreateDirectory(Path.Combine(root, "mixed"));
+        string Add(string folder, byte[] bytes)
+        {
+            string file = Path.Combine(input.CreateSubdirectory(folder).FullName, "item.png");
+            File.WriteAllBytes(file, bytes);
+            return file;
+        }
+        var fixture = SampleCard.Create();
+        Add("a", fixture);
+        Add("b", []);
+        Add("c", fixture[..31]);
+        Add("d", fixture);
+        string ignored = Add("generated", fixture);
+        TexTool.MarkOut(Path.GetDirectoryName(ignored));
+        var blocked = Path.Combine(root, "mixed-out");
+        Directory.CreateDirectory(Path.Combine(blocked, "a", "item[zip].png"));
+        using var mixed = new StringWriter();
+        int exit = CommandLine.Execute(["batch", input.FullName, blocked, "jobs=3"], mixed);
+        string log = mixed.ToString();
+        Require(exit == 1 && log.Contains("[进度] 1/4") && log.Contains("[进度] 4/4") &&
+            log.Contains("成功 1 张，跳过 0 张，失败 3 张") && log.Contains(Path.Combine("b", "item.png")) &&
+            log.Contains(Path.Combine("c", "item.png")) && File.Exists(Path.Combine(blocked, "d", "item[zip].png")) &&
+            Directory.GetFiles(blocked, "*.tmp", SearchOption.AllDirectories).Length == 0, "mixed batch " + log);
+        var source = Directory.CreateDirectory(Path.Combine(root, "copy-invalid"));
+        var copyDir = Path.Combine(root, "copied-inputs");
+        byte[] plain = fixture[..Card.PngEnd(fixture)];
+        string png = Path.Combine(source.FullName, "plain.png");
+        File.WriteAllBytes(png, plain);
+        string shortCard = Path.Combine(source.FullName, "short.png");
+        File.WriteAllBytes(shortCard, fixture[..^8]);
+        using var copyLog = new StringWriter();
+        string single = Path.Combine(root, "single-copy.png");
+        Require(CommandLine.Execute(["compress", png, single], TextWriter.Null) != 0 &&
+            !File.Exists(single), "default accepted a plain PNG");
+        Require(CommandLine.Execute(["compress", png, single, "copyskips=1"], copyLog) == 0 &&
+            File.ReadAllBytes(single).AsSpan().SequenceEqual(plain) && !copyLog.ToString().Contains("校验通过"),
+            "copy reported as validated compression");
+        using var copyReport = new StringWriter();
+        Require(CommandLine.Execute(["batch", source.FullName, copyDir, "copyskips=1"], copyReport) == 0 &&
+            copyReport.ToString().Contains("成功 0 张") && copyReport.ToString().Contains("其中 2 张") &&
+            File.ReadAllBytes(Path.Combine(copyDir, "short[zip].png")).AsSpan().SequenceEqual(fixture.AsSpan()[..^8]),
+            "copy-only batch altered input or counted savings");
+        Require(CommandLine.Execute(["compress", shortCard, copyDir, "copyskips=1"], TextWriter.Null) != 0,
+            "copy ignored write failure");
+
+        string changed = Path.Combine(root, "edited-during-compress.png");
+        string empty = Path.Combine(root, "must-remain-empty");
+        File.WriteAllBytes(changed, fixture);
+        var info = new FileInfo(changed);
+        var item = new KoiCardTexTool.Desktop.CardItem(changed, info.Length, info.LastWriteTimeUtc,
+            KoiCardTexTool.Desktop.CardCover.Inspect(changed));
+        bool edited = false;
+        try
+        {
+            KoiCardTexTool.Desktop.EngineService.Compress(changed, empty, 2, 0, 90, false, default,
+                progress: (_, _, _) =>
+                {
+                    if (edited) return;
+                    File.AppendAllText(changed, "edited");
+                    edited = true;
+                }, verifySource: item.CheckSource);
+            throw new InvalidOperationException("Published a stale card");
+        }
+        catch (IOException) when (edited) { }
+        Require(Directory.GetFiles(empty).Length == 0, "changed source left staged files");
+        Console.WriteLine("Checked log path conflicts, mixed batch progress, relative paths and write failure");
         Console.WriteLine("Checked concurrent CLI settings, log isolation and batch memory limits");
     }
 }

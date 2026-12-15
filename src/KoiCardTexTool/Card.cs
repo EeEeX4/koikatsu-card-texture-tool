@@ -19,11 +19,11 @@ namespace KoiCardTexTool
             if (b.Length < 8) return -1;
             for (int i = 0; i < 8; i++) if (b[i] != PngMagic[i]) return -1;
             int p = 8;
-            while (p + 8 <= b.Length)
+            while (p <= b.Length - 8)
             {
                 long len = ((long)b[p] << 24) | ((long)b[p + 1] << 16) | ((long)b[p + 2] << 8) | b[p + 3];
                 bool iend = b[p + 4] == 'I' && b[p + 5] == 'E' && b[p + 6] == 'N' && b[p + 7] == 'D';
-                long np = p + 12 + len;
+                long np = p + 12L + len;
                 if (np > b.Length || len < 0) return -1;
                 p = (int)np;
                 if (iend) return p;

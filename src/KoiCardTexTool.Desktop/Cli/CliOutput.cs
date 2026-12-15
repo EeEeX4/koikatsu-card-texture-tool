@@ -34,6 +34,7 @@ CLI:
                               [slots=部位:格式:最大边,...] [preset=preset.json] [log=out.txt]
   KoiCardTexTool.Desktop.exe batch    <in_dir> [out_dir] [max_size] [mode] [quality] [mask_size]
                               [plan=plan.json] [preset=preset.json] [recurse=0|1] [suffix=[zip]] [jobs=N] [memorymb=128..8192] [texjobs=N] [adaptive=0|compact|balanced|quality] [log=out.txt]
+  compress 和 batch 可选 copyskips=1，原样复制无法解析或不匹配的输入，不会自动修复。
   memorymb 只用于批量调度，按 MiB 估算并发占用。至少处理一张卡，实际进程内存可能更高。
   KoiCardTexTool.Desktop.exe extract  <card.png|目录> [out_dir] [recurse=0|1] [format=orig|png]
                               [purpose=all|clothes|accessory|body|referenced|orphan]

@@ -116,6 +116,16 @@ internal sealed partial class WorkspaceViewModel
         else Selected = focus;
     }
 
+    internal void FocusFailure()
+    {
+        if (IsBusy || Report is not { HasFailures: true } report) return;
+        var target = report.NextFailure(Selected!);
+        Search = "";
+        Filter = 3;
+        Selected = target;
+        RefreshQueue();
+    }
+
     internal void MovePage(int step)
     {
         int index = page + step;
@@ -171,6 +181,7 @@ internal sealed partial class WorkspaceViewModel
         foreach (var card in Cards) card.RefreshLabels();
         Editor.RefreshLabels();
         Presets.RefreshLabels();
+        Notify(nameof(OpenLabel));
         Report?.RefreshLabels();
     }
 

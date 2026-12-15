@@ -33,52 +33,56 @@ namespace KoiCardTexTool
             catch { }
         }
 
-        /// <summary>收集 root 下的 .png（递归）。会跳过两类目录，防止把自己的产出再压一遍：
-        /// ① outDir 子树（默认输出就在输入文件夹里面，不排除会无限套娃）；
-        /// ② 带输出标记的目录，以及任何以 [zip] 结尾的目录（本工具的输出目录命名约定）。</summary>
-        public static List<CardFile> Enumerate(string root, string outDir, bool recurse)
-        {
-            var list = new List<CardFile>();
-            if (!Directory.Exists(root)) return list;
-            string rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string ex = string.IsNullOrEmpty(outDir)
-                ? null : Path.GetFullPath(outDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            WalkDir(rootFull, rootFull, ex, recurse, list);
-            list.Sort(delegate (CardFile x, CardFile y)
-            {
-                return string.Compare(Path.Combine(x.Rel, Path.GetFileName(x.Src)),
-                                      Path.Combine(y.Rel, Path.GetFileName(y.Src)),
-                                      StringComparison.OrdinalIgnoreCase);
-            });
-            return list;
-        }
+        internal const string DesktopOutputFolder = "KoiTexture-Output";
 
-        static void WalkDir(string rootFull, string dir, string exclude, bool recurse, List<CardFile> list)
+        public static List<CardFile> Enumerate(string root, string outDir, bool recurse) =>
+            DiscoverCards(root, outDir, recurse, default, null);
+
+        // Skip generated subtrees during traversal. An explicitly selected root still
+        // works when it is a previous output or when its parent is the destination.
+        internal static List<CardFile> DiscoverCards(string root, string outDir, bool recurse,
+            System.Threading.CancellationToken token, Action<string, Exception> onError)
         {
-            string[] fs;
-            try { fs = Directory.GetFiles(dir, "*.png"); } catch { fs = new string[0]; }
-            foreach (var f in fs)
+            token.ThrowIfCancellationRequested();
+            var files = new List<CardFile>();
+            string source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            string excluded = string.IsNullOrEmpty(outDir) ? null :
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(outDir));
+            var pending = new Stack<string>();
+            pending.Push(source);
+            var options = new EnumerationOptions
             {
-                string d = Path.GetDirectoryName(f) ?? rootFull;
-                string rel = d.Length > rootFull.Length
-                    ? d.Substring(rootFull.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    : "";
-                list.Add(new CardFile { Src = f, Rel = rel });
-            }
-            if (!recurse) return;
-            string[] ds;
-            try { ds = Directory.GetDirectories(dir); } catch { return; }
-            foreach (var d in ds)
+                IgnoreInaccessible = false,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            };
+            while (pending.TryPop(out var dir))
             {
-                if (Path.GetFileName(d).EndsWith("[zip]", StringComparison.OrdinalIgnoreCase)) continue;
-                if (File.Exists(Path.Combine(d, OutMarker))) continue;      // 上次跑出来的输出目录
-                string full = Path.GetFullPath(d).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (exclude != null &&
-                    (string.Equals(full, exclude, StringComparison.OrdinalIgnoreCase) ||
-                     full.StartsWith(exclude + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
-                    continue;
-                WalkDir(rootFull, d, exclude, recurse, list);
+                token.ThrowIfCancellationRequested();
+                string relative = dir == source ? "" : Path.GetRelativePath(source, dir);
+                try
+                {
+                    foreach (var entry in new DirectoryInfo(dir).EnumerateFileSystemInfos("*", options))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (entry is DirectoryInfo)
+                        {
+                            if (!recurse || entry.Name.EndsWith("[zip]", StringComparison.OrdinalIgnoreCase) ||
+                                entry.Name.Equals(DesktopOutputFolder, StringComparison.OrdinalIgnoreCase) ||
+                                entry.FullName.Equals(excluded, StringComparison.OrdinalIgnoreCase) ||
+                                File.Exists(Path.Combine(entry.FullName, OutMarker))) continue;
+                            pending.Push(entry.FullName);
+                        }
+                        else if (entry.Extension.Equals(".png", StringComparison.OrdinalIgnoreCase))
+                            files.Add(new CardFile { Src = entry.FullName, Rel = relative });
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    onError?.Invoke(dir, error);
+                }
             }
+            files.Sort((x, y) => StringComparer.OrdinalIgnoreCase.Compare(x.Src, y.Src));
+            return files;
         }
 
         /// <summary>输入文件夹 X → 输出目录 ``X\X[zip]``（结果留在源文件夹内部，源文件夹本身不乱）。

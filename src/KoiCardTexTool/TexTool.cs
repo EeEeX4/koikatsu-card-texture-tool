@@ -192,7 +192,7 @@ namespace KoiCardTexTool
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                return new RepackResult { Rc = 7, Reason = ex.Message };
+                return new RepackResult { Rc = 7, Reason = ex.Message, FileErrorCode = ex.HResult };
             }
         }
 

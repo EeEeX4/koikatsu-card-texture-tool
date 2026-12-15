@@ -176,6 +176,12 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) == true) await model.RepairAsync(card, dialog.FileName);
     }
 
+    void ShowFailure(object sender, RoutedEventArgs e)
+    {
+        model.FocusFailure();
+        if (model.ListMode && model.Selected != null) Queue.ScrollIntoView(model.Selected);
+    }
+
     void Resume(object sender, RoutedEventArgs e) => model.DismissReport();
     void NextBatch(object sender, RoutedEventArgs e)
     {

@@ -14,6 +14,7 @@ internal static class CardTools
         card.CheckSource();
         var result = CardDiagnostics.Inspect(card.Path, destination, _ => { }, () => token.IsCancellationRequested);
         if (result.Code == 5) throw new OperationCanceledException(token);
+        if (result.FileErrorCode is int code) throw new IOException(result.Error, code);
         if (result.Code is not (0 or 3)) throw new InvalidDataException(result.Error ?? "检查未通过，请核对原始卡片。");
         return result;
     }

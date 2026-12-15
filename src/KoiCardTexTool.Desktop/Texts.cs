@@ -39,7 +39,23 @@ internal sealed class Texts : INotifyPropertyChanged
         Live.PropertyChanged?.Invoke(Live, new PropertyChangedEventArgs(nameof(Index)));
     }
 
-    internal static string Get(string key) => Resources[key][Live.Index];
+    internal static string Get(string key) => Get(key, Live.Index);
+    internal static string Get(string key, int language) => Resources[key][language];
+
+    // Keep the source-language label in the model so Display can translate it again on language changes.
+    internal static string ErrorLabel(Exception error)
+    {
+        if (error is UnauthorizedAccessException) return Get("AccessError", 0);
+        if (error is not IOException) return error.Message;
+        return (uint)error.HResult switch
+        {
+            0x80070020 or 0x80070021 => Get("FileBusy", 0),
+            0x80070070 or 0x80070027 => Get("DiskFull", 0),
+            0x80070005 => Get("AccessError", 0),
+            0x800700CE => Get("PathLong", 0),
+            _ => error.Message
+        };
+    }
     internal static string F(string key, params object[] args) => string.Format(Get(key), args);
     internal static string T(string label) => label != null && Labels.TryGetValue(label, out var row) ? row[Live.Index] : label;
 }

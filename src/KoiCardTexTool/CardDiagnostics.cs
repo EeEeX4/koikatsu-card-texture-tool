@@ -7,7 +7,7 @@ namespace KoiCardTexTool
     internal static class CardDiagnostics
     {
         internal sealed record Result(int Code, int? Textures = null, int Declared = 0, int Actual = 0,
-                                      string Error = null);
+                                      string Error = null, int? FileErrorCode = null);
 
         internal static int Run(string input, string destination, Action<string> log) =>
             Inspect(input, destination, log).Code;
@@ -73,7 +73,7 @@ namespace KoiCardTexTool
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 log("文件操作失败：" + ex.Message);
-                return new Result(7, Error: ex.Message);
+                return new Result(7, Error: ex.Message, FileErrorCode: ex.HResult);
             }
         }
 

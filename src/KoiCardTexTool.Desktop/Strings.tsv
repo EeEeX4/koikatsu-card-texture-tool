@@ -332,3 +332,12 @@ SameResolution	原尺寸重编码	Re-encoded at original size	元の解像度で
 SkipLimit	逐张保留原始字节（豁免上限）	Keep original bytes, ignore limits	元のバイトを保持、上限なし	원본 유지, 제한 제외
 KeepHdr	保留 HDR	Keep HDR	HDR 保持	HDR 유지
 SpecialFormat	逐张{0}{1} · {2}	Override {0}{1} · {2}	個別 {0}{1} · {2}	개별 {0}{1} · {2}
+PathUnavailable	找不到文件或无法访问路径。	File not found or path unavailable.	ファイルが見つからないか、アクセスできません。	파일이 없거나 경로에 접근할 수 없습니다.
+ImportErrors	新增 {0} 张，读取失败 {1} 项 · {2}	Added {0}, failed to read {1} · {2}	追加 {0} 枚、読み込み失敗 {1} 件 · {2}	{0}장 추가, {1}개 읽기 실패 · {2}
+ShowFailure	查看失败原因	View failed card	失敗の原因を見る	실패 원인 보기
+OpenFirst	打开首张新卡的文件夹	Open first output folder	最初の保存先を開く	첫 번째 저장 폴더 열기
+FileBusy	文件正被其他程序占用。请关闭占用它的程序后重试。	The file is in use. Close the program using it and retry.	ファイルは使用中です。使用中のアプリを閉じて再試行してください。	파일이 사용 중입니다. 사용 중인 프로그램을 닫고 다시 시도하세요.
+DiskFull	磁盘空间不足。请释放空间或更改保存位置后重试。	Disk full. Free up space or choose another output folder and retry.	空き容量が不足しています。空き容量を増やすか、保存先を変更して再試行してください。	디스크 공간이 부족합니다. 공간을 확보하거나 저장 폴더를 변경한 후 다시 시도하세요.
+AccessError	无法读取卡片或写入文件。请检查文件权限，或更改保存位置。	Cannot read or write the file. Check permissions or change the output folder.	読み書きできません。権限を確認するか保存先を変更してください。	파일을 읽거나 쓸 수 없습니다. 권한을 확인하거나 저장 폴더를 변경하세요.
+PathLong	路径过长。请缩短文件名或更改保存位置后重试。	Path too long. Shorten the name or change the output folder and retry.	パスが長すぎます。名前を短くするか保存先を変更してください。	경로가 너무 깁니다. 이름을 줄이거나 저장 폴더를 변경하세요.
+OutputIsFile	保存位置指向了文件，请重新选择文件夹。	The output path is a file. Select a folder instead.	保存先にファイルが指定されています。フォルダーを選択してください。	저장 경로가 파일입니다. 폴더를 선택하세요.

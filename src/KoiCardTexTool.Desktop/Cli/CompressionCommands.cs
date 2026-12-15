@@ -64,9 +64,6 @@ namespace KoiCardTexTool
             foreach (var sk in r.Skipped) partList1.Add(fname + ": " + sk);
             if (r.Rc == 0)
             {
-                string msg;
-                bool ok = r.Verified(out msg);
-                cli.W(ok ? "[OK] 校验通过: " + msg : "[X] 校验失败: " + msg);
                 if (r.Copied)
                 {
                     // 原样复制的卡不算"压缩成功"（体积没变），单独报一句
@@ -74,6 +71,8 @@ namespace KoiCardTexTool
                     TexTool.PrintSummary(cli.W, 0, 0, 0, 0, 0, null, null, partList1);
                     return 0;
                 }
+                bool ok = r.Verified(out string msg);
+                cli.W(ok ? "[OK] 校验通过: " + msg : "[X] 校验失败: " + msg);
                 TexTool.PrintSummary(cli.W, ok ? 1 : 0, 0, ok ? 0 : 1, r.CardBefore, r.CardAfter,
                     null, ok ? null : new List<string> { fname + " —— 产出校验失败: " + msg }, partList1);
                 return ok ? 0 : 1;

@@ -57,7 +57,9 @@ namespace KoiCardTexTool
                 cli.W(string.Format("套用预设：{0}（部位规则 {1} 条，单贴图规则 {2} 条，来自 {3}）",
                     "", presB.Parts.Count, presB.Textures.Count, presB.Source));
 
-            var cards = TexTool.Enumerate(inDir, outDir, recurse);
+            var unreadable = new List<string>();
+            var cards = TexTool.DiscoverCards(inDir, outDir, recurse, default,
+                (path, error) => unreadable.Add(path + " —— " + error.Message));
             var options = CliProcessingOptions.Parse(a, new ProcessingOptions(
                 ParseJobs(a, cards.Count), textureLimit, adaptive ?? AdaptiveMode.Off, memoryMiB), cli);
             cli.W(string.Format("输入 {0}（{1}子文件夹）→ 输出 {2}",
@@ -78,11 +80,14 @@ namespace KoiCardTexTool
             if (jobs > 1)
                 cli.W(string.Format("最多并行处理 {0} 张卡，按可用内存调整。可通过 jobs=N 限制并发。", jobs));
             var outs = new BatchRow[cards.Count];
+            var progressLock = new object();
+            int completed = 0, interval = Math.Max(1, cards.Count / 100);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
             BatchScheduler.Run(cards.Count, options.Workers, index => cards[index].Src,
                 delegate (int ci)
                 {
                     string f = cards[ci].Src;
-                    var o = new BatchRow { Fn = Path.GetFileName(f) };
+                    var o = new BatchRow { Fn = Path.Combine(cards[ci].Rel, Path.GetFileName(f)) };
 
                     try
                     {
@@ -95,8 +100,24 @@ namespace KoiCardTexTool
                         o.Err = ex.Message;
                     }
                     outs[ci] = o;
+                    // Keep the detailed report in input order, but signal liveness on long batches.
+                    if (cards.Count > 1)
+                    {
+                        lock (progressLock)
+                        {
+                            completed++;
+                            if (completed == 1 || completed == cards.Count || completed % interval == 0 ||
+                                timer.Elapsed.TotalSeconds >= 10)
+                            {
+                                cli.W($"[进度] {completed}/{cards.Count} · 已处理 {o.Fn}");
+                                timer.Restart();
+                            }
+                        }
+                    }
                 });
-            return PrintReport(outs, presB != null, outDir, cli);
+            int code = PrintReport(outs, presB != null, outDir, cli);
+            foreach (string error in unreadable) cli.W("[未扫描目录] " + error);
+            return unreadable.Count == 0 ? code : 1;
         }
 
         // Only keep the data needed for ordered reporting, not every texture's statistics.

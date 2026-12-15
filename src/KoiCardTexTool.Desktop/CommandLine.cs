@@ -67,6 +67,25 @@ namespace KoiCardTexTool
 
         internal static bool IsCommand(string command) => Resolve(command) != null;
 
+        // OpenLog truncates an existing file. Check named inputs before parsing them.
+        static bool LogConflicts(List<string> args, string log)
+        {
+            if (Path.GetExtension(log).Equals(".png", StringComparison.OrdinalIgnoreCase)) return true;
+            foreach (string arg in args)
+            {
+                if (File.Exists(arg) && CardOutput.Same(arg, log)) return true;
+                if (arg.StartsWith("plan=", StringComparison.OrdinalIgnoreCase) ||
+                    arg.StartsWith("preset=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string path = arg[(arg.IndexOf('=') + 1)..];
+                    if (path.Length != 0 && CardOutput.Same(path, log)) return true;
+                }
+            }
+            return args.Count >= 3 && args[0].ToLowerInvariant() is
+                ("compress" or "batch" or "repair-length" or "preset" or "delete" or "extract" or "pngre" or "jpegopt" or "hdrtest")
+                && CardOutput.Same(args[2], log);
+        }
+
         internal static int Execute(string[] argv, TextWriter output)
         {
             using var cli = new CliOutput(output);
@@ -82,11 +101,8 @@ namespace KoiCardTexTool
                     }
                 if (logFile != null)
                 {
-                    if (Path.GetExtension(logFile).Equals(".png", StringComparison.OrdinalIgnoreCase) ||
-                        a.Exists(arg => File.Exists(arg) && CardOutput.Same(arg, logFile)) ||
-                          (a.Count >= 3 && a[0].Equals("repair-length", StringComparison.OrdinalIgnoreCase)
-                              && CardOutput.Same(a[2], logFile)))
-                    { cli.W("日志路径不能与卡片或输入文件相同"); return 1; }
+                    if (LogConflicts(a, logFile))
+                    { cli.W("日志路径不能与卡片、预设、输入或输出文件相同"); return 1; }
                     cli.OpenLog(logFile);
                 }
                 if (a.Count == 0) return cli.Usage();

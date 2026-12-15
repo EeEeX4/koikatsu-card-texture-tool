@@ -61,6 +61,7 @@ namespace KoiCardTexTool
             return Rc == 0 && !string.IsNullOrEmpty(Verification);
         }
         public int Rc;
+        internal int? FileErrorCode;
         public int NTex, NJpg, NPng, NKeep, NHdr;
         /// <summary>分阶段耗时（毫秒，仅诊断用；KOITEX_TIME=1 时打印）。</summary>
         public double TDecode, TResize, TPng, TJpg, TReopt, TPack;
