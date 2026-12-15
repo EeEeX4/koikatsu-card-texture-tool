@@ -3,12 +3,12 @@
  xmlns:tr="clr-namespace:KoiCardTexTool.Desktop"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Width="1060" Height="760" MinWidth="610" MinHeight="360" WindowStartupLocation="CenterOwner"
- FontFamily="{tr:Loc UiFont}" FontSize="14" Background="#192A2B" Foreground="#EDF8F5"
+ FontFamily="{tr:Loc UiFont}" FontSize="14" Background="{DynamicResource ViewerSurface}" Foreground="{DynamicResource ViewerText}"
  Loaded="LoadTexture" Closed="CloseViewer" PreviewKeyDown="OnKey">
  <Window.Resources>
   <Style TargetType="Button">
-   <Setter Property="Foreground" Value="#EDF8F5"/>
-   <Setter Property="Background" Value="#304647"/>
+   <Setter Property="Foreground" Value="{DynamicResource ViewerText}"/>
+   <Setter Property="Background" Value="{DynamicResource ViewerButton}"/>
    <Setter Property="Margin" Value="3,0"/>
    <Setter Property="Padding" Value="16,7"/>
    <Setter Property="Template">
@@ -18,14 +18,14 @@
        <ContentPresenter HorizontalAlignment="Center"/>
       </Border>
       <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#15786F"/></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource ViewerHover}"/><Setter Property="Foreground" Value="White"/></Trigger>
        <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".7"/></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
     </Setter.Value>
    </Setter>
    <Style.Triggers>
-    <Trigger Property="Tag" Value="active"><Setter Property="Background" Value="#08786C"/></Trigger>
+    <Trigger Property="Tag" Value="active"><Setter Property="Background" Value="{DynamicResource ViewerActive}"/><Setter Property="Foreground" Value="White"/></Trigger>
    </Style.Triggers>
   </Style>
  </Window.Resources>
@@ -40,10 +40,10 @@
    <TextBlock x:Name="Info" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
   </DockPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="18,10">
-   <TextBlock x:Name="Zoom" DockPanel.Dock="Right" Foreground="#70DECD" FontWeight="SemiBold"/>
-   <TextBlock Foreground="#ADC3C1" Text="{tr:Loc Pan}"/>
+   <TextBlock x:Name="Zoom" DockPanel.Dock="Right" Foreground="{DynamicResource ViewerZoom}" FontWeight="SemiBold"/>
+   <TextBlock Foreground="{DynamicResource ViewerHint}" Text="{tr:Loc Pan}"/>
   </DockPanel>
-  <Grid Background="#10191B">
+  <Grid Background="{DynamicResource ViewerCanvas}">
    <Canvas x:Name="Surface" ClipToBounds="True" Background="Transparent" SizeChanged="ResizeView"
     MouseWheel="Wheel" MouseLeftButtonDown="BeginDrag" MouseMove="Pan" MouseLeftButtonUp="EndDrag">
     <Border x:Name="Sheet">
@@ -51,8 +51,8 @@
       <DrawingBrush TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,20,20">
        <DrawingBrush.Drawing>
         <DrawingGroup>
-         <GeometryDrawing Brush="#415051" Geometry="M0,0 H20 V20 H0 Z"/>
-         <GeometryDrawing Brush="#536364" Geometry="M0,0 H10 V10 H0 Z M10,10 H20 V20 H10 Z"/>
+         <GeometryDrawing Brush="{DynamicResource ViewerCheck1}" Geometry="M0,0 H20 V20 H0 Z"/>
+         <GeometryDrawing Brush="{DynamicResource ViewerCheck2}" Geometry="M0,0 H10 V10 H0 Z M10,10 H20 V20 H10 Z"/>
         </DrawingGroup>
        </DrawingBrush.Drawing>
       </DrawingBrush>

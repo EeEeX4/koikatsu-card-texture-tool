@@ -72,6 +72,7 @@ public partial class MainWindow : Window
     }
 
     bool dark;
+    internal bool IsDark => dark;
     static readonly string ThemePreference = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "KoiCardTexTool", "desktop-theme.txt");
 
@@ -88,7 +89,7 @@ public partial class MainWindow : Window
         DesktopTheme.Apply(this, dark);
         ThemeSwitch.Content = Texts.Get(dark ? "Light" : "Dark");
         foreach (Window window in OwnedWindows)
-            if (window is CompareWindow) DesktopTheme.Apply(window, dark);
+            if (window is CompareWindow or TextureViewer or CoverWindow) DesktopTheme.Apply(window, dark);
     }
 
     void SwitchTheme(object sender, RoutedEventArgs e)
@@ -216,7 +217,7 @@ public partial class MainWindow : Window
         if (sender is not Image { DataContext: CardItem card } || model.Matches.Length == 0) return;
         e.Handled = true;
         model.Selected = card;
-        new CoverWindow(model.Matches, card) { Owner = this }.ShowDialog();
+        new CoverWindow(model.Matches, card, dark) { Owner = this }.ShowDialog();
     }
 
     void RowDetails(object sender, MouseButtonEventArgs e)

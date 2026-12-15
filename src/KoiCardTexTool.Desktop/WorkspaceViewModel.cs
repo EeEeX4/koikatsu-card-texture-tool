@@ -9,7 +9,6 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 
 namespace KoiCardTexTool.Desktop;
 
@@ -39,101 +38,6 @@ internal abstract class ObservableModel : INotifyPropertyChanged
             index++;
         }
         return size >= 100 ? $"{size:0} {units[index]}" : $"{size:0.##} {units[index]}";
-    }
-}
-
-internal sealed class CardItem(string path, long bytes, DateTime modified, CardCover info) : ObservableModel
-{
-    public string Path { get; } = path;
-    public string Name => System.IO.Path.GetFileName(Path);
-    internal DateTime Modified => modified;
-    internal long Bytes { get; } = bytes;
-    public string Size => FormatBytes(Bytes);
-    public string Kind => info.Kind;
-    bool marked = true;
-    public bool Marked { get => marked; set { if (Set(ref marked, value)) MarkChanged?.Invoke(); } }
-    internal Action? MarkChanged { get; set; }
-    internal Task<BitmapSource?> LargeCoverAsync() => info.DecodeAsync(Path, 1600);
-    internal string Problem => info.Problem;
-    public bool CanRepair => State == "可修复";
-    public bool NeedsAttention => CanRepair || Problem.Length > 0 || State.EndsWith("失败", StringComparison.Ordinal);
-    public bool HasMessage => Message.Length > 0 && Message != Output;
-    private bool requested;
-    private BitmapSource? cover;
-    public BitmapSource? Cover
-    {
-        get
-        {
-            if (!requested)
-            {
-                requested = true;
-                _ = LoadAsync();
-            }
-            return cover;
-        }
-    }
-
-    async Task LoadAsync()
-    {
-        cover = await info.DecodeAsync(Path);
-        Notify(nameof(Cover));
-    }
-
-    internal IReadOnlyDictionary<long, TextureOverride> Rules { get; private set; } = new Dictionary<long, TextureOverride>();
-    internal IReadOnlyDictionary<long, TextureOverride>? PreviousRules { get; private set; }
-    public string RuleLabel => Rules.Count == 0 ? "" : "  ·  " + Texts.F("RuleNumber", Rules.Count);
-    internal void CheckSource()
-    {
-        var file = new FileInfo(Path);
-        if (!file.Exists || file.Length != Bytes || file.LastWriteTimeUtc != modified)
-            throw new IOException("原卡已变更或移走，请从队列移除后重新添加。");
-    }
-
-    internal void ReplaceRules(IReadOnlyDictionary<long, TextureOverride> next, bool undo)
-    {
-        PreviousRules = undo ? null : Rules;
-        Rules = next;
-        Notify(nameof(RuleLabel));
-        Result(null);
-        Update("待处理", Rules.Count == 0 ? "" : $"已设置 {Rules.Count} 张贴图的独立规则，下次试算和压缩时生效。");
-    }
-    public string State { get; private set; } = info.Problem.Length == 0 ? "待压缩" : "无法压缩";
-    public string Output { get; private set; } = "";
-    public string After { get; private set; } = "—";
-    public string Saved { get; private set; } = "—";
-    public string Message { get; private set; } = info.Problem;
-    public IReadOnlyList<DetailRow> Rows { get; private set; } = [];
-
-    internal void Update(string state, string message = "")
-    {
-        State = state;
-        Message = message;
-        Notify(nameof(State));
-        Notify(nameof(Message));
-        Notify(nameof(HasMessage));
-        Notify(nameof(NeedsAttention));
-        Notify(nameof(CanRepair));
-    }
-
-    private ProfileSettings? resultProfile;
-    private int resized;
-    public string ResultSettings => resultProfile == null ? "" : resultProfile.Summary + RuleLabel;
-    public string ResultSummary => Output.Length == 0 ? "" : Texts.F("ResultRowCount", Rows.Count, resized, Size, After);
-
-    internal void Result(RunResult? result, ProfileSettings? settings = null)
-    {
-        Output = result?.Output ?? "";
-        After = result == null ? "—" : FormatBytes(result.Bytes);
-        Saved = result == null || Bytes == 0 ? "—" : $"{1 - (double)result.Bytes / Bytes:0.#%}";
-        Rows = result?.Rows ?? [];
-        resultProfile = settings;
-        resized = Rows.Count(row => row.Before != row.After);
-        Notify(nameof(ResultSettings));
-        Notify(nameof(ResultSummary));
-        Notify(nameof(Output));
-        Notify(nameof(After));
-        Notify(nameof(Saved));
-        Notify(nameof(Rows));
     }
 }
 
@@ -415,11 +319,11 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
         Editor = new TextureEditorViewModel(this);
         Presets = new PresetViewModel(this);
         bool Ready() => !IsBusy && Cards.Count > 0;
-        ICommand Batch(string action) => new Command(() => _ = RunAsync(t => ProcessAsync(action, t)),
-            () => Ready() && Cards.Any(c => c.Marked && (action == "检查" || c.Problem.Length == 0)));
-        PreviewCommand = Batch("试算");
-        CompressCommand = Batch("压缩");
-        CheckCommand = Batch("检查");
+        ICommand Batch(BatchAction action) => new Command(() => _ = RunAsync(t => ProcessAsync(action, t)),
+            () => Ready() && Cards.Any(c => c.Marked && (action == BatchAction.Check || c.Problem.Length == 0)));
+        PreviewCommand = Batch(BatchAction.Estimate);
+        CompressCommand = Batch(BatchAction.Compress);
+        CheckCommand = Batch(BatchAction.Check);
         CancelCommand = new Command(() =>
         {
             Status = "正在取消，请等待当前操作结束…";
@@ -445,7 +349,6 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
 
     private void QueueChanged(string message)
     {
-        retry.Clear();
         ResetPreview();
         RefreshQueue();
         NotifyScope();
@@ -485,7 +388,7 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
     {
         Status = "正在验证修复条件…";
         await Task.Run(() => CardTools.Inspect(card, destination, token), token);
-        card.Update("已另存", $"修复副本已保存到 {destination}。队列中仍是原卡，请添加新副本进行压缩。");
+        card.Update(CardState.SavedCopy, $"修复副本已保存到 {destination}。队列中仍是原卡，请添加新副本进行压缩。");
         Status = "已另存修复副本，原卡未改动";
     });
 
@@ -574,40 +477,40 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
             : found.Count == 0 ? "未找到新的卡片，已跳过重复项和输出目录" : issues > 0 ? Texts.F("IssuesN", issues) : "";
     });
 
-    private async Task ProcessAsync(string action, CancellationToken token, CardItem[]? pending = null)
+    private async Task ProcessAsync(BatchAction action, CancellationToken token, CardItem[]? pending = null)
     {
         var batch = pending ?? Cards.Where(c => c.Marked).ToArray();
         if (batch.Length == 0) return;
-        retry.Clear();
         int m = Mode, e = Edge, adaptiveLimit = AdaptiveLimit, q = Quality;
         bool o = Own;
         string output = OutputDirectory.Trim();
         DismissReport();
-        if (action == "试算") ResetPreview();
+        if (action == BatchAction.Estimate) ResetPreview();
         int version = revision, failed = 0;
         long[] totals = new long[3];
         long includedBytes = 0;
         var settings = ProfileSettings.Capture(this);
-        int completed = 0;
-        long producedBytes = 0;
-        var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var (running, failure, verb) = action switch
+        {
+            BatchAction.Check => (CardState.Checking, CardState.CheckFailed, "CheckVerb"),
+            BatchAction.Estimate => (CardState.Estimating, CardState.PreviewFailed, "EstimateVerb"),
+            BatchAction.Compress => (CardState.Encoding, CardState.FailedCard, "CompressVerb"),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
         CardItem? firstOutput = null;
-        if (action == "压缩")
+        if (action == BatchAction.Compress)
             foreach (var item in batch)
             {
                 item.Result(null);
-                item.Update("等待中", item.Problem);
+                item.Update(CardState.Waiting, item.Problem);
             }
         void Finish(bool cancelled)
         {
-            if (action != "压缩") return;
+            if (action != BatchAction.Compress) return;
             if (firstOutput != null && (!HasResult || !batch.Contains(Selected!))) Selected = firstOutput;
-            foreach (var item in batch)
-                if (item.Output.Length == 0 && item.Problem.Length == 0) retry.Add(item);
             if (cancelled)
-                foreach (var item in batch.Where(c => c.State == "等待中")) item.Update("未处理", item.Problem);
-            Report = new BatchReport(includedBytes, producedBytes, completed, failed,
-                batch.Length - completed - failed, cancelled, destinations.Count, firstOutput?.Output ?? "");
+                foreach (var item in batch.Where(c => c.State == CardState.Waiting)) item.Update(CardState.NotRun, item.Problem);
+            Report = BatchReport.FromCompression(batch, cancelled);
         }
         for (int i = 0; i < batch.Length; i++)
         {
@@ -615,31 +518,31 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
             token.ThrowIfCancellationRequested();
             var card = batch[i];
             string position = $"{i + 1}/{batch.Length} · {card.Name}";
-            SetStatus(() => $"{Texts.T(action + "中")} {position}");
-            var progress = TextureUpdates(i, batch.Length, action == "试算", token);
-            card.Update(action + "中");
+            SetStatus(() => $"{Texts.Get(running.ToString())} {position}");
+            var progress = TextureUpdates(i, batch.Length, action == BatchAction.Estimate, token);
+            card.Update(running);
             try
             {
                 string path = card.Path;
                 var rules = card.Rules;
                 card.CheckSource();
                 if (card.Problem.Length > 0) throw new InvalidDataException(card.Problem);
-                if (action == "试算")
+                if (action == BatchAction.Estimate)
                 {
                     var sizes = await Task.Run(() => EngineService.Preview(path, adaptiveLimit, q, o, token, rules, progress), token);
                     for (int k = 0; k < 3; k++) totals[k] += sizes[k];
                     includedBytes += card.Bytes;
-                    card.Update("已试算");
+                    card.Update(CardState.EstimatedCard);
                 }
-                else if (action == "检查")
+                else if (action == BatchAction.Check)
                 {
                     var check = await Task.Run(() => CardTools.Inspect(card, null, token), token);
                     if (check.Code == 3)
                     {
                         failed++;
-                        card.Update("可修复", "服装卡的长度记录与实际数据不一致。可以另存修复副本，原卡不会改变。");
+                        card.Update(CardState.Repairable, "服装卡的长度记录与实际数据不一致。可以另存修复副本，原卡不会改变。");
                     }
-                    else card.Update("已检查", check.Textures == null ? "结构正常，未发现可压缩的贴图。"
+                    else card.Update(CardState.Checked, check.Textures == null ? "结构正常，未发现可压缩的贴图。"
                         : $"结构和引用正常，{check.Textures} 张贴图可读取。");
                 }
                 else
@@ -648,17 +551,13 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
                     var result = await Task.Run(() =>
                         EngineService.Compress(path, folder, m, m == 0 ? e : adaptiveLimit, q, m != 0 && o, token, rules, progress), token);
                     card.Result(result, settings);
-                    card.Update("已压缩", result.Output);
+                    card.Update(CardState.DoneCard, result.Output);
                     firstOutput ??= card;
-                    completed++;
-                    includedBytes += card.Bytes;
-                    producedBytes += result.Bytes;
-                    destinations.Add(Path.GetDirectoryName(result.Output)!);
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                card.Update("已取消");
+                card.Update(CardState.Cancelled);
                 Finish(true);
                 throw;
             }
@@ -668,23 +567,23 @@ internal sealed partial class WorkspaceViewModel : ObservableModel
                 string reason = card.Problem.Length > 0 ? card.Problem : ex is UnauthorizedAccessException ?
                     "无法读取卡片或写入文件。请检查文件权限，或更改保存位置。" : ex.Message;
                 if (reason.Contains("KKEx 长度")) reason += "。请在工具箱中选择“检查与修复”。";
-                card.Update(action + "失败", reason);
+                card.Update(failure, reason);
             }
             progressRun++;
             Progress = 100d * (i + 1) / batch.Length;
         }
-        if (action == "试算" && failed < batch.Length && version == revision)
+        if (action == BatchAction.Estimate && failed < batch.Length && version == revision)
         {
             estimatedCount = batch.Length - failed;
             estimatedInput = includedBytes;
             ShowPreview(totals);
         }
         Finish(false);
-        if (action == "检查" && failed > 0)
+        if (action == BatchAction.Check && failed > 0)
             Selected = batch.FirstOrDefault(c => c.CanRepair) ?? batch.FirstOrDefault(c => c.NeedsAttention);
         int succeeded = batch.Length - failed;
-        bool stale = action == "试算" && version != revision;
-        SetStatus(() => (action == "检查" ? Texts.F("CheckCounts", succeeded, failed)
-            : Texts.F("ActionCounts", Texts.T(action), succeeded, failed)) + (stale ? Texts.Get("Recheck") : ""));
+        bool stale = action == BatchAction.Estimate && version != revision;
+        SetStatus(() => (action == BatchAction.Check ? Texts.F("CheckCounts", succeeded, failed)
+            : Texts.F("ActionCounts", Texts.Get(verb), succeeded, failed)) + (stale ? Texts.Get("Recheck") : ""));
     }
 }

@@ -52,7 +52,7 @@
        <DrawingBrush.Drawing>
         <DrawingGroup>
          <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 H24 V24 H0 Z"/>
-         <GeometryDrawing Brush="#DEE7E3" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z"/>
+         <GeometryDrawing Brush="{DynamicResource CompareCheck}" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z"/>
         </DrawingGroup>
        </DrawingBrush.Drawing>
       </DrawingBrush>
@@ -66,18 +66,18 @@
     </Grid>
    </ScrollViewer>
    <Grid x:Name="Overlay" Margin="0,0,18,18" Visibility="Collapsed" ClipToBounds="True">
-    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Background="#103E3B" CornerRadius="5" Padding="12,5" Margin="10">
+    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Background="{DynamicResource CompareBefore}" CornerRadius="5" Padding="12,5" Margin="10">
      <TextBlock Text="{tr:Loc Before}" Foreground="White"/>
     </Border>
-    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#14796B" CornerRadius="5" Padding="12,5" Margin="10">
+    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource CompareAfter}" CornerRadius="5" Padding="12,5" Margin="10">
      <TextBlock Text="{tr:Loc After}" Foreground="White"/>
     </Border>
     <Thumb x:Name="Divider" Width="28" HorizontalAlignment="Left" Cursor="SizeWE" DragDelta="Drag">
      <Thumb.Template>
       <ControlTemplate TargetType="Thumb">
        <Grid Background="Transparent">
-        <Border Background="#14796B" Width="4" BorderBrush="White" BorderThickness="1,0"/>
-        <Border Background="#14796B" CornerRadius="14" Height="38">
+        <Border Background="{DynamicResource CompareAfter}" Width="4" BorderBrush="White" BorderThickness="1,0"/>
+        <Border Background="{DynamicResource CompareAfter}" CornerRadius="14" Height="38">
          <TextBlock Text="↔" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
        </Grid>

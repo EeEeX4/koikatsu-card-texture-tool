@@ -66,7 +66,8 @@ public partial class TexturePanel : UserControl
         try
         {
             card.CheckSource();
-            new TextureViewer(card.Path, row.Entry.Id) { Owner = Window.GetWindow(this) }.Show();
+            var owner = Window.GetWindow(this);
+            new TextureViewer(card.Path, row.Entry.Id, owner is MainWindow { IsDark: true }) { Owner = owner }.Show();
         }
         catch (IOException error) { MessageBox.Show(Window.GetWindow(this), error.Message, Texts.Get("PreviewError")); }
     }

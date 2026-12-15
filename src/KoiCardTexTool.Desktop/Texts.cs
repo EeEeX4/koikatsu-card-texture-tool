@@ -64,6 +64,12 @@ public sealed class DisplayExtension(string path) : MarkupExtension, IMultiValue
         return binding.ProvideValue(service);
     }
     public object Convert(object[] values, Type type, object parameter, CultureInfo culture) =>
-        values.Length > 0 && values[0] is string s ? Texts.T(s) : "";
+        values[0] switch
+        {
+            CardKind kind => Texts.Get(kind.ToString()),
+            CardState state => Texts.Get(state.ToString()),
+            string label => Texts.T(label),
+            _ => ""
+        };
     public object[] ConvertBack(object value, Type[] types, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

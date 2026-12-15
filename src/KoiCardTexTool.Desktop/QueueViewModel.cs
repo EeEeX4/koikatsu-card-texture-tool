@@ -16,7 +16,6 @@ internal sealed partial class WorkspaceViewModel
     private bool gallery, marking;
     private string search = "";
     private CardItem[] matches = [];
-    private readonly HashSet<CardItem> retry = [];
     private readonly Stopwatch elapsed = new();
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private Func<string>? stage;
@@ -51,9 +50,10 @@ internal sealed partial class WorkspaceViewModel
     public bool NextPage => (page + 1) * PageSize < matches.Length;
     public string PageNumber => $"{page + 1} / {Math.Max(1, (matches.Length + PageSize - 1) / PageSize)}";
     public bool AllMarked => HasCards && Cards.All(c => c.Marked);
+    public bool? SelectionState => AllMarked ? true : Cards.Any(c => c.Marked) ? null : false;
     public int MarkedCount => Cards.Count(c => c.Marked);
     public bool Editable => !IsBusy;
-    public bool CanRetry => retry.Count != 0 && !IsBusy && ShowReport;
+    public bool CanRetry => !IsBusy && Report is { RetryItems.Length: > 0 };
     public ICommand RetryCommand { get; private set; } = null!;
     public string Stage => stage?.Invoke() ?? "";
     public string ScopeHint
@@ -64,7 +64,7 @@ internal sealed partial class WorkspaceViewModel
             return hidden > 0 ? Texts.F("HiddenN", hidden) : Texts.Get("ScopeHint");
         }
     }
-    public string RetryLabel => Texts.F("RetryN", retry.Count);
+    public string RetryLabel => Texts.F("RetryN", Report?.RetryItems.Length ?? 0);
     private void SetStage(Func<string>? formatter)
     {
         stage = formatter;
@@ -78,8 +78,8 @@ internal sealed partial class WorkspaceViewModel
         clock.Tick += (_, _) => Notify(nameof(Elapsed));
         RetryCommand = new Command(() =>
         {
-            var pending = Cards.Where(retry.Contains).ToArray();
-            if (pending.Length > 0) _ = RunAsync(token => ProcessAsync("压缩", token, pending));
+            if (Report?.RetryItems is { Length: > 0 } pending)
+                _ = RunAsync(token => ProcessAsync(BatchAction.Compress, token, pending));
         }, () => CanRetry);
     }
 
@@ -89,8 +89,8 @@ internal sealed partial class WorkspaceViewModel
         matches = Cards.Where(c => (term.Length == 0 || c.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)) &&
             Filter switch
             {
-                1 => c.Kind == "角色卡",
-                2 => c.Kind == "服装卡",
+                1 => c.Kind == CardKind.Character,
+                2 => c.Kind == CardKind.Outfit,
                 3 => c.NeedsAttention,
                 4 => c.Output.Length != 0,
                 5 => c.Output.Length == 0 && !c.NeedsAttention,
@@ -150,6 +150,7 @@ internal sealed partial class WorkspaceViewModel
     {
         Notify(nameof(ScopeHint));
         Notify(nameof(AllMarked));
+        Notify(nameof(SelectionState));
         Notify(nameof(MarkedCount));
         Notify(nameof(StartLabel));
         Notify(nameof(TotalText));

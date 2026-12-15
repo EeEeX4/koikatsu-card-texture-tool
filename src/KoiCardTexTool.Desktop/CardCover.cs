@@ -9,17 +9,17 @@ using System.Windows.Media.Imaging;
 
 namespace KoiCardTexTool.Desktop;
 
-internal sealed record CardCover(string Kind, int Length, string Problem = "")
+internal sealed record CardCover(CardKind Kind, int Length, string Problem = "")
 {
     private static readonly SemaphoreSlim Workers = new(2);
     internal static CardCover Inspect(string path)
     {
         using var file = File.OpenRead(path);
-        if (file.Length > Array.MaxLength) return new("文件过大", 0, "这张卡超过了工具可读取的大小。");
+        if (file.Length > Array.MaxLength) return new(CardKind.TooBig, 0, "这张卡超过了工具可读取的大小。");
         var data = new CardBuffer(file);
         int end = Card.PngEnd(data);
-        if (end < 0) return new("无法识别", 0, "图片不完整或格式有误，请重新获取原始 PNG 卡片。");
-        if (data.Length == end) return new("普通图片", end, "图片中没有卡片数据。请使用原始 PNG 卡片，避免聊天软件转码。");
+        if (end < 0) return new(CardKind.Unknown, 0, "图片不完整或格式有误，请重新获取原始 PNG 卡片。");
+        if (data.Length == end) return new(CardKind.Plain, end, "图片中没有卡片数据。请使用原始 PNG 卡片，避免聊天软件转码。");
         if (data.Length - end > 5)
         {
             int count = data[end + 4];
@@ -28,13 +28,13 @@ internal sealed record CardCover(string Kind, int Length, string Problem = "")
                 string tag = Encoding.UTF8.GetString(data.Slice(end + 5, count));
                 if (tag.Contains("KoiKatu", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (tag.Contains("Chara", StringComparison.OrdinalIgnoreCase)) return new("角色卡", end);
-                    if (tag.Contains("Clothes", StringComparison.OrdinalIgnoreCase)) return new("服装卡", end);
+                    if (tag.Contains("Chara", StringComparison.OrdinalIgnoreCase)) return new(CardKind.Character, end);
+                    if (tag.Contains("Clothes", StringComparison.OrdinalIgnoreCase)) return new(CardKind.Outfit, end);
                 }
             }
         }
         // Let the full parser decide for unknown variants with appended data.
-        return new("待识别", end);
+        return new(CardKind.Unverified, end);
     }
 
     internal async Task<BitmapSource?> DecodeAsync(string path, int maxSide = 112)

@@ -17,11 +17,12 @@ internal partial class TextureViewer : Window
     double scale = 1;
     bool fitting = true;
 
-    internal TextureViewer(string path, long id)
+    internal TextureViewer(string path, long id, bool dark = false)
     {
         this.path = path;
         this.id = id;
         InitializeComponent();
+        DesktopTheme.Apply(this, dark);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         Title = $"{Texts.Get("SourceTextures")} · TexID {id}";

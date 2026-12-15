@@ -87,7 +87,11 @@ internal static class UiSmoke
         vm.Gallery = true;
         await Until(() => vm.Tiles.All(c => c.Cover != null));
         await Layout(window, "gallery");
-        Require(window.GalleryView.Items.Count == 6 && vm.AllMarked && vm.NextPage, "gallery first page");
+        Require(window.GalleryView.Items.Count == 6 && vm.AllMarked && vm.NextPage && window.CheckAllCards.IsChecked == true,
+            "gallery first page");
+        var light = ((SolidColorBrush)window.FindResource("Accent")).Color;
+        Require(light.B > light.R && light.R > light.G &&
+            ((SolidColorBrush)window.FindResource("HeaderBrush")).Color == Colors.White, "light violet palette");
         vm.MovePage(1);
         await Layout(window, "gallery-last");
         Require(vm.PreviousPage && vm.Tiles.Length == 2 && vm.Selected == vm.Tiles[0], "gallery last page");
@@ -109,6 +113,12 @@ internal static class UiSmoke
             window.LanguagePicker.SelectedIndex = i;
             window.SetTheme(i == 2);
             await Layout(window, "gallery-" + new[] { "zh", "en", "ja", "ko" }[i]);
+            Require(window.CheckAllCards.IsChecked == null && vm.SelectionState == null,
+                "partial selection not reflected in header");
+            var accent = ((SolidColorBrush)window.FindResource("Accent")).Color;
+            Require(i == 2 ? accent.G > accent.B : accent == light, "theme change did not update resources");
+            foreach (var key in Enum.GetNames<CardKind>().Concat(Enum.GetNames<CardState>()))
+                Require(!string.IsNullOrWhiteSpace(Texts.Get(key)), "missing label " + key);
             Require(vm.MarkedCount == 2 && vm.Matches.Length == 8 && vm.StartLabel == Texts.F("StartN", 2)
                 && Texts.Live.Index == i && !vm.StartLabel.Contains("压缩"), "switch language and preserve scope");
         }
@@ -118,7 +128,7 @@ internal static class UiSmoke
         window.LanguagePicker.SelectedIndex = 0;
         vm.MarkCards(false);
         vm.MarkCards(false);
-        Require(vm.MarkedCount == 0 && !vm.CompressCommand.CanExecute(null), "clear checked cards");
+        Require(vm.SelectionState == false && vm.MarkedCount == 0 && !vm.CompressCommand.CanExecute(null), "clear checked cards");
         vm.Search = "azure";
         vm.MarkCards(true);
         vm.Search = "meadow";
@@ -144,6 +154,7 @@ internal static class UiSmoke
         Require(live && vm.Report.Completed == 1 && vm.Report.Failed == 1 && vm.CanRetry &&
             File.Exists(first.Output) && vm.Cards.Count(c => c.Output.Length > 0) == 1, "partial batch with live progress");
         Require(vm.RevealPath == first.Output && !vm.HasResult, "output hidden by search");
+        Require(vm.Report.RetryItems.SequenceEqual([second]), "retry snapshot contains wrong cards");
         window.LanguagePicker.SelectedIndex = 1;
         await Layout(window, "result-en");
         Require(!vm.Status.Contains("成功") && !vm.Report.Counts.Contains("成功"), "stale translated report");
@@ -152,6 +163,11 @@ internal static class UiSmoke
         File.WriteAllBytes(second.Path, saved);
         File.SetLastWriteTimeUtc(second.Path, second.Modified);
         vm.Search = "";
+        window.LanguagePicker.SelectedIndex = 3;
+        vm.Filter = 3;
+        Require(vm.Matches.SequenceEqual([second]) && second.NeedsAttention && vm.CanRetry, "localized failure filter");
+        vm.Filter = 0;
+        window.LanguagePicker.SelectedIndex = 0;
         await Layout(window, "retry");
         vm.RetryCommand.Execute(null);
         await Until(() => !vm.IsBusy);
@@ -162,7 +178,39 @@ internal static class UiSmoke
         Require(vm.Matches.Length == 2, "completed filter");
         vm.Filter = 0;
         vm.ClearCommand.Execute(null);
+        await VerifyInterruptedBatch(window, vm, paths.Take(3).ToArray(), root);
         Console.WriteLine("Gallery, four languages, scoped selection, progress and retry passed");
+    }
+
+    static async Task VerifyInterruptedBatch(MainWindow window, WorkspaceViewModel vm, string[] paths, string root)
+    {
+        vm.OutputDirectory = Path.Combine(root, "interrupted");
+        await vm.ImportAsync(paths);
+        var cards = vm.Cards.ToArray();
+        // Cancel as the second card starts. This is deterministic even on a fast machine.
+        void Interrupt(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(CardItem.State) && cards[1].State == CardState.Encoding)
+                vm.CancelCommand.Execute(null);
+        }
+        cards[1].PropertyChanged += Interrupt;
+        vm.CompressCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        cards[1].PropertyChanged -= Interrupt;
+        Require(cards[0].State == CardState.DoneCard && cards[1].State == CardState.Cancelled &&
+            cards[2].State == CardState.NotRun && vm.Report is { Completed: 1, Failed: 0 } &&
+            vm.Report.RetryItems.SequenceEqual(cards.Skip(1)), "interrupted batch");
+        window.LanguagePicker.SelectedIndex = 2;
+        vm.Filter = 4;
+        Require(vm.Matches.SequenceEqual([cards[0]]) && vm.CanRetry, "filter changed interrupted batch");
+        vm.RetryCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.Report is { Completed: 2, Failed: 0 } && !vm.CanRetry &&
+            cards.All(c => File.Exists(c.Output)) && Directory.GetFiles(vm.OutputDirectory, "*.png").Length == 3,
+            "retry duplicate or missing card");
+        window.LanguagePicker.SelectedIndex = 0;
+        vm.ClearCommand.Execute(null);
+        Console.WriteLine("Cancel, change language and retry hidden cards passed");
     }
 
     static async Task VerifyRecovery(string root)
@@ -234,7 +282,7 @@ internal static class UiSmoke
         await vm.ImportAsync([png]);
         Require(!vm.CompressCommand.CanExecute(null), "proposed compressing an ordinary PNG");
         await vm.ImportAsync([good]);
-        Require(vm.Selected.Kind == "普通图片" && vm.Selected.NeedsAttention, "ordinary PNG not flagged");
+        Require(vm.Selected.Kind == CardKind.Plain && vm.Selected.NeedsAttention, "ordinary PNG not flagged");
         vm.CompressCommand.Execute(null);
         await Until(() => !vm.IsBusy);
         Require(vm.Report is { Completed: 1, Failed: 1 } && vm.HasResult && vm.Selected.Path == good &&
@@ -248,7 +296,12 @@ internal static class UiSmoke
         await vm.ImportAsync([broken]);
         vm.CheckCommand.Execute(null);
         await Until(() => !vm.IsBusy);
-        Require(vm.Selected.CanRepair, vm.Selected.Message);
+        window.LanguagePicker.SelectedIndex = 1;
+        vm.Filter = 3;
+        Require(vm.Matches.Length == 1 && vm.Selected.CanRepair && vm.Selected.State == CardState.Repairable,
+            "localized repair filter");
+        vm.Filter = 0;
+        window.LanguagePicker.SelectedIndex = 0;
         await vm.RepairAsync(vm.Selected, good);
         Require(vm.Status.Contains("不能覆盖"), "repair accepted an existing file");
         await vm.RepairAsync(vm.Selected, repaired);
@@ -375,7 +428,7 @@ internal static class UiSmoke
         File.SetLastWriteTimeUtc(multi, DateTime.UtcNow.AddMinutes(-10));
         vm.CompressCommand.Execute(null);
         await Until(() => !vm.IsBusy);
-        Require(card.State == "压缩失败" && card.Message.Contains("原卡已变更"), "changed source was accepted");
+        Require(card.State == CardState.FailedCard && card.Message.Contains("原卡已变更"), "changed source was accepted");
         Console.WriteLine("WPF editor passed filters, isolation, overrides, undo, output checks and source-change guard");
     }
 
@@ -491,7 +544,7 @@ internal static class UiSmoke
         vm.OutputDirectory = Path.Combine(root, "ui");
         await vm.ImportAsync([path, path]);
         await Layout(window, "queue");
-        Require(vm.Selected.Kind is "服装卡" or "角色卡", "type detection");
+        Require(vm.Selected.Kind is CardKind.Outfit or CardKind.Character, "type detection");
         await Until(() => vm.Selected.Cover != null);
         Require(vm.Selected.Cover.IsFrozen && Math.Max(vm.Selected.Cover.PixelWidth, vm.Selected.Cover.PixelHeight) <= 112,
             "unbounded cover");
@@ -574,7 +627,7 @@ internal static class UiSmoke
         await vm.ImportAsync([Path.Combine(root, "invalid.PNG")]);
         vm.PreviewCommand.Execute(null);
         await Until(() => !vm.IsBusy);
-        Require(vm.Cards.Count == 2 && vm.Cards[1].State == "试算失败" && vm.PreviewBalanced != "—"
+        Require(vm.Cards.Count == 2 && vm.Cards[1].State == CardState.PreviewFailed && vm.PreviewBalanced != "—"
             && vm.BalancedBenefit == benefit && vm.PreviewLabel.Contains("1 张"), "partial batch estimate");
         window.Pages.SelectedIndex = 0;
         window.SettingsPage.IsSelected = true;

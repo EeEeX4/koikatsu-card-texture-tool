@@ -9,12 +9,12 @@ internal partial class CoverWindow : Window
 {
     readonly CardItem[] cards;
     int index, request;
-    internal CoverWindow(CardItem[] items, CardItem current)
+    internal CoverWindow(CardItem[] items, CardItem current, bool dark = false)
     {
         cards = items;
         index = Math.Max(0, Array.IndexOf(items, current));
         InitializeComponent();
-        DesktopTheme.Apply(this, true);
+        DesktopTheme.Apply(this, dark);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
     }
