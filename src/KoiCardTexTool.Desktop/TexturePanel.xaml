@@ -74,11 +74,15 @@
                     <Button Grid.Column="4" Content="清除筛选" Click="ClearFilters" Padding="8,5"/>
                 </Grid>
                 <DockPanel DockPanel.Dock="Bottom" Margin="0,13,0,0">
-                    <Button DockPanel.Dock="Right" Content="返回压缩队列  →" Click="GoBack" Padding="12,6"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="全选" Click="SelectVisible" ToolTip="全选当前筛选结果，也可以使用 Ctrl 或 Shift 多选" Padding="8,6"/>
+                        <Button x:Name="ExtractButton" Content="导出选中" Click="ExtractSelected" Margin="6,0" Padding="9,6"/>
+                        <Button Content="从副本移除…" Click="RemoveSelected" Padding="9,6" Foreground="{DynamicResource WarningBrush}"/>
+                    </StackPanel>
                     <TextBlock Text="{Binding Summary}" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Grid>
-                    <DataGrid x:Name="Table" MouseDoubleClick="ViewRow" ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}"
+                    <DataGrid x:Name="Table" SelectionMode="Extended" SelectionChanged="CountSelection" MouseDoubleClick="ViewRow" ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}"
                               RowHeight="76" CanUserResizeRows="False" EnableRowVirtualization="True">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="缩略图" Width="80">

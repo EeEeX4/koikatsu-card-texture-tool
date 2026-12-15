@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 
 namespace KoiCardTexTool.Desktop;
 
@@ -40,12 +41,38 @@ internal abstract class ObservableModel : INotifyPropertyChanged
     }
 }
 
-internal sealed class CardItem(string path, long bytes, DateTime modified) : ObservableModel
+internal sealed class CardItem(string path, long bytes, DateTime modified, CardCover info) : ObservableModel
 {
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
     internal long Bytes { get; } = bytes;
     public string Size => FormatBytes(Bytes);
+    public string Kind => info.Kind;
+    internal string Problem => info.Problem;
+    public bool CanRepair => State == "可修复";
+    public bool NeedsAttention => CanRepair || Problem.Length > 0 || State.EndsWith("失败", StringComparison.Ordinal);
+    public bool HasMessage => Message.Length > 0 && Message != Output;
+    private bool requested;
+    private BitmapSource? cover;
+    public BitmapSource? Cover
+    {
+        get
+        {
+            if (!requested)
+            {
+                requested = true;
+                _ = LoadAsync();
+            }
+            return cover;
+        }
+    }
+
+    async Task LoadAsync()
+    {
+        cover = await info.DecodeAsync(Path);
+        Notify(nameof(Cover));
+    }
+
     internal IReadOnlyDictionary<long, TextureOverride> Rules { get; private set; } = new Dictionary<long, TextureOverride>();
     internal IReadOnlyDictionary<long, TextureOverride>? PreviousRules { get; private set; }
     public string RuleLabel => Rules.Count == 0 ? "" : $"  ·  {Rules.Count} 张自定义";
@@ -64,11 +91,11 @@ internal sealed class CardItem(string path, long bytes, DateTime modified) : Obs
         Result(null);
         Update("待处理", Rules.Count == 0 ? "" : $"已设置 {Rules.Count} 张贴图的独立规则，下次试算和压缩时生效。");
     }
-    public string State { get; private set; } = "待处理";
+    public string State { get; private set; } = info.Problem.Length == 0 ? "待压缩" : "无法压缩";
     public string Output { get; private set; } = "";
     public string After { get; private set; } = "—";
     public string Saved { get; private set; } = "—";
-    public string Message { get; private set; } = "";
+    public string Message { get; private set; } = info.Problem;
     public IReadOnlyList<DetailRow> Rows { get; private set; } = [];
 
     internal void Update(string state, string message = "")
@@ -77,6 +104,9 @@ internal sealed class CardItem(string path, long bytes, DateTime modified) : Obs
         Message = message;
         Notify(nameof(State));
         Notify(nameof(Message));
+        Notify(nameof(HasMessage));
+        Notify(nameof(NeedsAttention));
+        Notify(nameof(CanRepair));
     }
 
     public string ResultSettings { get; private set; } = "";
@@ -121,9 +151,37 @@ internal sealed class WorkspaceViewModel : ObservableModel
     private CardItem? selected;
     private int mode = 2, edge = 512, limit = 2048, quality = 90;
     private bool own, recursive = true;
-    private string outputDirectory = "", status = "拖入卡片或文件夹开始";
+    private string outputDirectory = "", status = "";
     private double progress;
     private int revision;
+    private BatchReport? report;
+    public BatchReport? Report
+    {
+        get => report;
+        private set
+        {
+            if (!Set(ref report, value)) return;
+            Notify(nameof(ShowReport));
+            Notify(nameof(ShowOptions));
+        }
+    }
+    public bool ShowReport => Report != null;
+    public bool ShowOptions => Report == null;
+    public bool Empty => Cards.Count == 0;
+    public bool HasCards => !Empty;
+    public bool HasPreview => estimates != null;
+    public bool ShowStatus => IsBusy || Status.Length > 0;
+    public string StartLabel => Empty ? "开始压缩" : !Cards.Any(c => c.Problem.Length == 0) ?
+        "请添加有效卡片" : $"开始压缩  ·  {Cards.Count} 张";
+    public string AdvancedLabel => Mode == 0 ? $"固定上限 · {Edge} px" :
+        AdaptiveLimit > 0 ? $"长边上限 · {Limit} px" : Own || Quality != 90 ? "已自定义" : "";
+    public bool FixedMode
+    {
+        get => Mode == 0;
+        set { if (value != FixedMode) Mode = value ? 0 : 2; }
+    }
+    public void DismissReport() => Report = null;
+
     private long[]? estimates;
 
     public ObservableCollection<CardItem> Cards { get; } = new();
@@ -160,7 +218,10 @@ internal sealed class WorkspaceViewModel : ObservableModel
         get => mode;
         set
         {
-            if (!Set(ref mode, value)) return;
+            if (value is < 0 or > 3 || !Set(ref mode, value)) return;
+            DismissReport();
+            Notify(nameof(FixedMode));
+            Notify(nameof(AdvancedLabel));
             Notify(nameof(ModeHint));
             Notify(nameof(IsAdaptive));
         }
@@ -186,14 +247,14 @@ internal sealed class WorkspaceViewModel : ObservableModel
         3 => "偏重细节保留，允许使用更大的贴图。",
         _ => "统一限制长边，原样保留的贴图除外。"
     };
-    public int Edge { get => edge; set => Set(ref edge, value); }
+    public int Edge { get => edge; set { if (Set(ref edge, value)) Notify(nameof(AdvancedLabel)); } }
     public int Quality { get => quality; set => Option(ref quality, value); }
     public bool Own { get => own; set => Option(ref own, value); }
     public bool Recursive { get => recursive; set => Set(ref recursive, value); }
     public string OutputDirectory { get => outputDirectory; set { if (Set(ref outputDirectory, value ?? "")) Notify(nameof(OutputHint)); } }
     public string OutputHint => string.IsNullOrWhiteSpace(OutputDirectory)
         ? "原卡旁的 KoiTexture-Output" : OutputDirectory;
-    public string Status { get => status; private set => Set(ref status, value); }
+    public string Status { get => status; private set { if (Set(ref status, value)) Notify(nameof(ShowStatus)); } }
     public bool IsBusy => active != null;
     public double Progress { get => progress; private set => Set(ref progress, value); }
     public string TotalText => $"{Cards.Count} 张 · {FormatBytes(Cards.Sum(c => c.Bytes))}";
@@ -222,6 +283,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
     private void ShowPreview(long[]? totals)
     {
         estimates = totals;
+        Notify(nameof(HasPreview));
         Notify(nameof(CompactBenefit));
         Notify(nameof(BalancedBenefit));
         Notify(nameof(QualityBenefit));
@@ -233,6 +295,8 @@ internal sealed class WorkspaceViewModel : ObservableModel
 
     private void ResetPreview()
     {
+        DismissReport();
+        Notify(nameof(AdvancedLabel));
         revision++;
         ShowPreview(null);
     }
@@ -258,10 +322,17 @@ internal sealed class WorkspaceViewModel : ObservableModel
 
     public WorkspaceViewModel()
     {
+        Cards.CollectionChanged += (_, _) =>
+        {
+            Notify(nameof(Empty));
+            Notify(nameof(HasCards));
+            Notify(nameof(StartLabel));
+        };
         Editor = new TextureEditorViewModel(this);
         Presets = new PresetViewModel(this);
         bool Ready() => !IsBusy && Cards.Count > 0;
-        ICommand Batch(string action) => new Command(() => _ = RunAsync(t => ProcessAsync(action, t)), Ready);
+        ICommand Batch(string action) => new Command(() => _ = RunAsync(t => ProcessAsync(action, t)),
+            () => Ready() && (action == "检查" || Cards.Any(c => c.Problem.Length == 0)));
         PreviewCommand = Batch("试算");
         CompressCommand = Batch("压缩");
         CheckCommand = Batch("检查");
@@ -318,6 +389,28 @@ internal sealed class WorkspaceViewModel : ObservableModel
         }
     }
 
+    internal Task RepairAsync(CardItem card, string destination) => RunAsync(async token =>
+    {
+        Status = "正在验证修复条件…";
+        await Task.Run(() => CardTools.Inspect(card, destination, token), token);
+        card.Update("已另存", $"修复副本已保存到 {destination}。队列中仍是原卡，请添加新副本进行压缩。");
+        Status = "已另存修复副本，原卡未改动";
+    });
+
+    internal Task ExtractAsync(CardItem card, long[] ids, string parent) => RunAsync(async token =>
+    {
+        Status = $"正在导出 {ids.Length} 张原图…";
+        string folder = await Task.Run(() => CardTools.Extract(card, ids, parent, token), token);
+        Status = $"已导出 {ids.Length} 张原图 · {folder}";
+    });
+
+    internal Task RemoveFromCopyAsync(CardItem card, long[] ids, string destination) => RunAsync(async token =>
+    {
+        Status = "正在生成副本并检查贴图引用…";
+        await Task.Run(() => CardTools.RemoveFromCopy(card, ids, destination, token), token);
+        Status = $"已从副本移除 {ids.Length} 张贴图，原卡未改动 · {destination}";
+    });
+
     internal Task ExportAsync(CardItem card, long id, string destination) => RunAsync(async token =>
     {
         Status = $"正在导出原图 · TexID {id}";
@@ -355,7 +448,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
                         .Contains(OutputFolder, StringComparer.OrdinalIgnoreCase)
                         || (excluded != null && full.StartsWith(excluded, StringComparison.OrdinalIgnoreCase)))) continue;
                     if (!known.Add(full)) continue;
-                    items.Add(new CardItem(full, info.Length, info.LastWriteTimeUtc));
+                    items.Add(new CardItem(full, info.Length, info.LastWriteTimeUtc, CardCover.Inspect(full)));
                 }
                 catch (Exception ex) { failed++; error = ex.Message; }
             }
@@ -379,8 +472,10 @@ internal sealed class WorkspaceViewModel : ObservableModel
             }
             Notify(nameof(TotalText));
         }
+        int issues = found.Count(c => c.NeedsAttention);
+        if (issues > 0) Selected = found.First(c => c.NeedsAttention);
         Status = failed > 0 ? $"新增 {found.Count} 张，读取失败 {failed} 张 · {error}"
-            : found.Count == 0 ? "未找到新的卡片，已跳过重复项和输出目录" : $"新增 {found.Count} 张卡片";
+            : found.Count == 0 ? "未找到新的卡片，已跳过重复项和输出目录" : issues > 0 ? $"有 {issues} 张无法压缩，选中卡片可查看原因" : "";
     });
 
     private async Task ProcessAsync(string action, CancellationToken token)
@@ -388,6 +483,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
         int m = Mode, e = Edge, adaptiveLimit = AdaptiveLimit, q = Quality;
         bool o = Own;
         string output = OutputDirectory.Trim();
+        DismissReport();
         if (action == "试算") ResetPreview();
         int version = revision, failed = 0;
         long[] totals = new long[3];
@@ -395,8 +491,28 @@ internal sealed class WorkspaceViewModel : ObservableModel
         string profile = m switch { 1 => "紧凑", 2 => "均衡", 3 => "画质优先", _ => "固定上限" };
         string resolution = m == 0 ? $"{e} px" : ResolutionLabel;
         string settings = $"{profile}   ·   {resolution}   ·   JPEG {q}" + (o && m != 0 ? "   ·   独占保护" : "");
+        int completed = 0;
+        long producedBytes = 0;
+        var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        CardItem? firstOutput = null;
+        if (action == "压缩")
+            foreach (var item in Cards)
+            {
+                item.Result(null);
+                item.Update("等待中", item.Problem);
+            }
+        void Finish(bool cancelled)
+        {
+            if (action != "压缩") return;
+            if (firstOutput != null && !HasResult) Selected = firstOutput;
+            if (cancelled)
+                foreach (var item in Cards.Where(c => c.State == "等待中")) item.Update("未处理", item.Problem);
+            Report = new BatchReport(includedBytes, producedBytes, completed, failed,
+                Cards.Count - completed - failed, cancelled, destinations.Count);
+        }
         for (int i = 0; i < Cards.Count; i++)
         {
+            if (token.IsCancellationRequested) Finish(true);
             token.ThrowIfCancellationRequested();
             var card = Cards[i];
             Status = $"{action}中 {i + 1}/{Cards.Count} · {card.Name}";
@@ -405,7 +521,8 @@ internal sealed class WorkspaceViewModel : ObservableModel
             {
                 string path = card.Path;
                 var rules = card.Rules;
-                if (rules.Count > 0 && action != "检查") card.CheckSource();
+                card.CheckSource();
+                if (card.Problem.Length > 0) throw new InvalidDataException(card.Problem);
                 if (action == "试算")
                 {
                     var sizes = await Task.Run(() => EngineService.Preview(path, adaptiveLimit, q, o, token, rules), token);
@@ -415,28 +532,42 @@ internal sealed class WorkspaceViewModel : ObservableModel
                 }
                 else if (action == "检查")
                 {
-                    string message = await Task.Run(() => EngineService.Check(path, token), token);
-                    card.Update("已检查", message);
+                    var check = await Task.Run(() => CardTools.Inspect(card, null, token), token);
+                    if (check.Code == 3)
+                    {
+                        failed++;
+                        card.Update("可修复", "服装卡的长度记录与实际数据不一致。可以另存修复副本，原卡不会改变。");
+                    }
+                    else card.Update("已检查", check.Textures == null ? "结构正常，未发现可压缩的贴图。"
+                        : $"结构和引用正常，{check.Textures} 张贴图可读取。");
                 }
                 else
                 {
-                    card.Result(null);
                     string folder = output.Length > 0 ? output : Path.Combine(Path.GetDirectoryName(path)!, OutputFolder);
                     var result = await Task.Run(() =>
                         EngineService.Compress(path, folder, m, m == 0 ? e : adaptiveLimit, q, m != 0 && o, token, rules), token);
                     card.Result(result, settings + card.RuleLabel);
                     card.Update("已压缩", result.Output);
+                    firstOutput ??= card;
+                    completed++;
+                    includedBytes += card.Bytes;
+                    producedBytes += result.Bytes;
+                    destinations.Add(Path.GetDirectoryName(result.Output)!);
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 card.Update("已取消");
+                Finish(true);
                 throw;
             }
             catch (Exception ex)
             {
                 failed++;
-                card.Update(action + "失败", ex.Message);
+                string reason = card.Problem.Length > 0 ? card.Problem : ex is UnauthorizedAccessException ?
+                    "无法读取卡片或写入文件。请检查文件权限，或更改保存位置。" : ex.Message;
+                if (reason.Contains("KKEx 长度")) reason += "。请在工具箱中选择“检查与修复”。";
+                card.Update(action + "失败", reason);
             }
             Progress = 100d * (i + 1) / Cards.Count;
         }
@@ -446,7 +577,11 @@ internal sealed class WorkspaceViewModel : ObservableModel
             estimatedInput = includedBytes;
             ShowPreview(totals);
         }
-        Status = $"{action}完成 · 成功 {Cards.Count - failed} 张，失败 {failed} 张";
+        Finish(false);
+        if (action == "检查" && failed > 0)
+            Selected = Cards.FirstOrDefault(c => c.CanRepair) ?? Cards.FirstOrDefault(c => c.NeedsAttention);
+        Status = action == "检查" ? $"检查完成 · 正常 {Cards.Count - failed} 张，需处理 {failed} 张"
+            : $"{action}完成 · 成功 {Cards.Count - failed} 张，失败 {failed} 张";
         if (action == "试算" && version != revision) Status += "，请重新试算以查看总量";
     }
 }

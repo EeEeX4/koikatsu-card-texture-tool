@@ -105,11 +105,49 @@ public partial class MainWindow : Window
         if (picker.ShowDialog(this) == true) model.OutputDirectory = picker.FolderName;
     }
 
+    void Home(object sender, RoutedEventArgs e) => QueuePage.IsSelected = true;
+    void Help(object sender, RoutedEventArgs e) => GuidePage.IsSelected = true;
+    void Tools(object sender, RoutedEventArgs e) => ToolsPage.IsSelected = true;
+    void Settings(object sender, RoutedEventArgs e) => SettingsPage.IsSelected = true;
+    void Profiles(object sender, RoutedEventArgs e) => PresetsPage.IsSelected = true;
+    void CheckAll(object sender, RoutedEventArgs e)
+    {
+        QueuePage.IsSelected = true;
+        model.CheckCommand.Execute(null);
+    }
+
+    async void Repair(object sender, RoutedEventArgs e)
+    {
+        if (model.Selected is not { CanRepair: true } card || model.IsBusy) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = "另存修复副本", Filter = "PNG 卡片 (*.png)|*.png", DefaultExt = ".png",
+            FileName = Path.GetFileNameWithoutExtension(card.Name) + "_repaired.png", OverwritePrompt = false
+        };
+        if (dialog.ShowDialog(this) == true) await model.RepairAsync(card, dialog.FileName);
+    }
+
+    void Resume(object sender, RoutedEventArgs e) => model.DismissReport();
+    void NextBatch(object sender, RoutedEventArgs e)
+    {
+        if (model.Cards.Count > 0 && MessageBox.Show(this, "清空当前队列和单图规则，开始下一批？已保存的文件不受影响。",
+            "开始下一批", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+            model.ClearCommand.Execute(null);
+    }
+
+    void Defaults(object sender, RoutedEventArgs e)
+    {
+        new ProfileSettings(2, 512, 90, false, 2048, false).Apply(model);
+        model.Recursive = true;
+    }
+
     void ResetOutput(object sender, RoutedEventArgs e) => model.OutputDirectory = "";
     void Details(object sender, RoutedEventArgs e) => DetailsPage.IsSelected = true;
     void ChangePage(object sender, SelectionChangedEventArgs e)
     {
-        if (e.OriginalSource == Pages) model.Editor.Active = EditorPage?.IsSelected == true || PresetsPage?.IsSelected == true;
+        if (e.OriginalSource != Pages) return;
+        BackHome.Visibility = Pages.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
+        model.Editor.Active = EditorPage?.IsSelected == true || PresetsPage?.IsSelected == true;
     }
 
     void Manage(object sender, RoutedEventArgs e) => EditorPage.IsSelected = true;
@@ -154,7 +192,12 @@ public partial class MainWindow : Window
     void Reveal(object sender, RoutedEventArgs e)
     {
         if (model.Selected is not { } card) return;
-        var path = File.Exists(card.Output) ? card.Output : card.Path;
+        if (!File.Exists(card.Output))
+        {
+            MessageBox.Show(this, "找不到输出文件，请确认新卡是否已移动。", "打开输出文件夹");
+            return;
+        }
+        var path = card.Output;
         Launch(new ProcessStartInfo(Path.GetDirectoryName(path)) { UseShellExecute = true });
     }
 

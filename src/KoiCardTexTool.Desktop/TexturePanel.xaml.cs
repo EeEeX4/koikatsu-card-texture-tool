@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,20 +15,54 @@ public partial class TexturePanel : UserControl
     void ApplySingle(object sender, RoutedEventArgs e) => Editor.Apply(false);
     void Undo(object sender, RoutedEventArgs e) => Editor.Undo();
     void ClearFilters(object sender, RoutedEventArgs e) => Editor.ClearFilters();
-    void GoBack(object sender, RoutedEventArgs e)
+    void SelectVisible(object sender, RoutedEventArgs e) => Table.SelectAll();
+    void CountSelection(object sender, SelectionChangedEventArgs e) =>
+        ExtractButton.Content = $"导出选中 ({Table.SelectedItems.Count})";
+
+    long[] SelectedIds() => Table.SelectedItems.Cast<TextureRow>().Select(row => row.Entry.Id).ToArray();
+
+    async void ExtractSelected(object sender, RoutedEventArgs e)
     {
-        if (Window.GetWindow(this) is MainWindow window) window.QueuePage.IsSelected = true;
+        if (Editor.Workspace.Selected is not { } card || Editor.Workspace.IsBusy) return;
+        var ids = SelectedIds();
+        if (ids.Length == 0) return;
+        var picker = new OpenFolderDialog { Title = "选择位置，将创建新文件夹导出原图" };
+        if (picker.ShowDialog(Window.GetWindow(this)) == true)
+            await Editor.Workspace.ExtractAsync(card, ids, picker.FolderName);
+    }
+
+    async void RemoveSelected(object sender, RoutedEventArgs e)
+    {
+        if (Editor.Workspace.Selected is not { } card || Editor.Workspace.IsBusy) return;
+        var ids = SelectedIds();
+        if (ids.Length == 0) return;
+        var owner = Window.GetWindow(this);
+        var details = string.Join(", ", ids.Take(10)) + (ids.Length > 10 ? "…" : "");
+        if (MessageBox.Show(owner, $"从「{card.Name}」的新副本中移除 {ids.Length} 张贴图及其引用？\nTexID {details}\n\n所有共用这些贴图的部位都会改变。副本从原卡生成，不应用压缩规则。原卡保持不变。",
+            "确认另存副本", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = "另存移除贴图后的副本", Filter = "PNG 卡片 (*.png)|*.png", DefaultExt = ".png",
+            FileName = Path.GetFileNameWithoutExtension(card.Name) + "_edited.png", OverwritePrompt = false
+        };
+        if (dialog.ShowDialog(owner) == true)
+            await Editor.Workspace.RemoveFromCopyAsync(card, ids, dialog.FileName);
     }
 
     void ViewRow(object sender, MouseButtonEventArgs e)
     {
-        if (ItemsControl.ContainerFromElement(Table, e.OriginalSource as DependencyObject) is DataGridRow)
-            ViewImage(sender, e);
+        if (ItemsControl.ContainerFromElement(Table, e.OriginalSource as DependencyObject)
+            is DataGridRow { Item: TextureRow row }) ShowViewer(row);
     }
 
     void ViewImage(object sender, MouseButtonEventArgs e)
     {
-        if (Editor.Current is not { } row || Editor.Workspace.Selected is not { } card) return;
+        if (Editor.Current is { } row) ShowViewer(row);
+    }
+
+    void ShowViewer(TextureRow row)
+    {
+        if (Editor.Workspace.Selected is not { } card) return;
         try
         {
             card.CheckSource();

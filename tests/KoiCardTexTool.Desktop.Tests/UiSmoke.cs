@@ -70,10 +70,10 @@ internal static class UiSmoke
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
 
-    static async Task Layout(MainWindow window, string name)
+    static async Task Layout(MainWindow window, string name, int width = 1160, int height = 755)
     {
         var view = (FrameworkElement)window.Content;
-        var size = new Size(1160, 755);
+        var size = new Size(width, height);
         view.Measure(size);
         view.Arrange(new Rect(size));
         view.UpdateLayout();
@@ -86,6 +86,43 @@ internal static class UiSmoke
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(Path.Combine(directory, name + ".png"));
         encoder.Save(stream);
+    }
+
+    static async Task VerifyDiagnostics(MainWindow window, WorkspaceViewModel vm, string root)
+    {
+        window.QueuePage.IsSelected = true;
+        vm.ClearCommand.Execute(null);
+        var bytes = SampleCard.Create();
+        string good = Path.Combine(root, "coordinate.png");
+        string png = Path.Combine(root, "cover.png");
+        string broken = Path.Combine(root, "stale.png");
+        string repaired = Path.Combine(root, "repaired.png");
+        File.WriteAllBytes(good, bytes);
+        File.WriteAllBytes(png, bytes[..Card.PngEnd(bytes)]);
+        await vm.ImportAsync([png]);
+        Require(!vm.CompressCommand.CanExecute(null), "proposed compressing an ordinary PNG");
+        await vm.ImportAsync([good]);
+        Require(vm.Selected.Kind == "普通图片" && vm.Selected.NeedsAttention, "ordinary PNG not flagged");
+        vm.CompressCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.Report is { Completed: 1, Failed: 1 } && vm.HasResult && vm.Selected.Path == good &&
+            vm.Report.Volumes == $"{vm.Selected.Size}   →   {vm.Selected.After}", "partial batch accounting");
+        vm.DismissReport();
+        Require(!vm.ShowReport && vm.HasResult, "returning to options erased details");
+        vm.ClearCommand.Execute(null);
+        int field = bytes.AsSpan().IndexOf("KKEx"u8) + 8;
+        BitConverter.GetBytes(bytes.Length - field - 4 + 15).CopyTo(bytes, field);
+        File.WriteAllBytes(broken, bytes);
+        await vm.ImportAsync([broken]);
+        vm.CheckCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.Selected.CanRepair, vm.Selected.Message);
+        await vm.RepairAsync(vm.Selected, good);
+        Require(vm.Status.Contains("不能覆盖"), "repair accepted an existing file");
+        await vm.RepairAsync(vm.Selected, repaired);
+        Require(File.ReadAllBytes(broken).SequenceEqual(bytes) && File.ReadAllBytes(good).SequenceEqual(File.ReadAllBytes(repaired)),
+            "length repair changed other data");
+        Console.WriteLine("PNG detection, partial batch totals and length repair passed");
     }
 
     static async Task VerifyEditor(MainWindow window, WorkspaceViewModel vm, string root)
@@ -107,6 +144,31 @@ internal static class UiSmoke
         var panel = window.Browser;
         await Until(() => editor.Rows.Length == 4);
         await Layout(window, "library");
+        panel.Table.SelectAll();
+        Require(panel.Table.SelectedItems.Count == 4 && panel.ExtractButton.Content.ToString().Contains("4"),
+            "multi-select and selected count");
+        panel.Table.SelectedIndex = 0;
+        var original = File.ReadAllBytes(multi);
+        var sourceDoc = CardDocument.Open(original);
+        await vm.ExtractAsync(card, [1, 2], root);
+        await vm.ExtractAsync(card, [1, 2], root);
+        foreach (string folder in new[] { "multi_textures", "multi_textures_2" })
+        {
+            string dir = Path.Combine(root, folder);
+            Require(File.ReadAllBytes(Path.Combine(dir, "TexID_1.png")).SequenceEqual(sourceDoc.Texture(1L)) &&
+                File.ReadAllBytes(Path.Combine(dir, "TexID_2.jpg")).SequenceEqual(sourceDoc.Texture(2L)), "batch extraction");
+        }
+        string reduced = Path.Combine(root, "reduced.png");
+        await vm.RemoveFromCopyAsync(card, [1, 2], reduced);
+        Require(File.Exists(reduced), vm.Status);
+        var copy = File.ReadAllBytes(reduced);
+        var reducedDoc = CardDocument.Open(copy);
+        Require(reducedDoc.DictionaryMap.Keys.Count == 2 && reducedDoc.Texture(4L).SequenceEqual(sourceDoc.Texture(4L)) &&
+            Card.SlotBindings(copy).All(b => b.TexId is not (1L or 2L)), "removed texture references");
+        await vm.RemoveFromCopyAsync(card, [4], reduced);
+        Require(File.ReadAllBytes(reduced).SequenceEqual(copy) && File.ReadAllBytes(multi).SequenceEqual(original),
+            "removal overwrote a file");
+        Console.WriteLine("Batch export and copy-only removal passed");
         Require(editor.Active && panel.Table.Items.Count == 4 && editor.Current != null, "editor data binding");
         editor.Search = "1";
         Require(editor.Rows.Length == 1 && editor.Current.Entry.Id == 1, "exact numeric TexID filter");
@@ -256,16 +318,26 @@ internal static class UiSmoke
     {
         var window = new MainWindow([]);
         var vm = (WorkspaceViewModel)window.DataContext;
+        window.SetTheme(false);
         await Layout(window, "empty");
+        Require(window.QueuePage.IsSelected && window.Modes.ActualWidth > 150 && vm.Empty, "startup page missing");
+        window.ToolsPage.IsSelected = true;
+        await Layout(window, "tools");
+        window.QueuePage.IsSelected = true;
+        await Layout(window, "home");
         Require(window.Modes.SelectedIndex == 2 && (int)window.EdgeBox.SelectedItem == 512, "default controls");
         Require(vm.Edge == 512 && !vm.LimitEnabled && vm.Limit == 2048 && vm.AdaptiveLimit == 0,
             "automatic defaults");
-        Require(!window.Advanced.IsExpanded && window.LimitToggle.IsChecked == false
+        Require(!window.SettingsPage.IsSelected && window.LimitToggle.IsChecked == false
             && (int)window.LimitBox.SelectedItem == 2048, "advanced defaults");
         Require(!vm.CompressCommand.CanExecute(null), "empty queue");
         vm.OutputDirectory = Path.Combine(root, "ui");
         await vm.ImportAsync([path, path]);
         await Layout(window, "queue");
+        Require(vm.Selected.Kind is "服装卡" or "角色卡", "type detection");
+        await Until(() => vm.Selected.Cover != null);
+        Require(vm.Selected.Cover.IsFrozen && Math.Max(vm.Selected.Cover.PixelWidth, vm.Selected.Cover.PixelHeight) <= 112,
+            "unbounded cover");
         if (Chara.IsCharaCard(File.ReadAllBytes(path)))
         {
             window.EditorPage.IsSelected = true;
@@ -301,6 +373,11 @@ internal static class UiSmoke
         await Until(() => !vm.IsBusy);
         Require(vm.PreviewBalanced != "—" && vm.BalancedBenefit.Length > 0, vm.Status);
 
+        await Layout(window, "small", 932, 590);
+        await Layout(window, "estimate");
+        window.SetTheme(true);
+        await Layout(window, "estimate-dark");
+        window.SetTheme(false);
         string benefit = vm.BalancedBenefit;
         window.Modes.SelectedIndex = 1;
         Require(vm.Mode == 1 && vm.PreviewBalanced != "—", "switching mode cleared preview");
@@ -312,6 +389,7 @@ internal static class UiSmoke
         Require(vm.Selected.ResultSettings.Contains("逐图自动选择") && vm.Selected.ResultSummary.Length > 0,
             "missing resolution summary");
         await Layout(window, "result");
+        Require(vm.Report is { Completed: 1, Failed: 0 } && vm.ShowReport, "missing batch report");
         window.DetailsPage.IsSelected = true;
         await Layout(window, "details");
         Require(window.Textures.Items.Count == vm.Selected.Rows.Count, "detail grid");
@@ -342,7 +420,7 @@ internal static class UiSmoke
         Require(vm.Cards.Count == 2 && vm.Cards[1].State == "试算失败" && vm.PreviewBalanced != "—"
             && vm.BalancedBenefit == benefit && vm.PreviewLabel.Contains("1 张"), "partial batch estimate");
         window.Pages.SelectedIndex = 0;
-        window.Advanced.IsExpanded = true;
+        window.SettingsPage.IsSelected = true;
         window.LimitToggle.IsChecked = true;
         Require(vm.LimitEnabled && vm.AdaptiveLimit == 2048 && vm.PreviewBalanced == "—",
             "enabling limit retained stale preview");
@@ -381,6 +459,7 @@ internal static class UiSmoke
         window.LimitToggle.IsChecked = false;
         Require(vm.AdaptiveLimit == 0 && vm.Limit == 512 && vm.Edge == 1024 && vm.PreviewQuality == "—",
             "disabling ceiling lost settings or retained stale preview");
+        await VerifyDiagnostics(window, vm, root);
         await VerifyEditor(window, vm, root);
         window.Close();
         Console.WriteLine("WPF queue, preview, compression, detail, comparison and cancellation passed");
