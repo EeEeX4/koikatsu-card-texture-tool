@@ -38,11 +38,11 @@ internal sealed class EngineService
         return files.ToArray();
     }
 
-    private static ProcessingOptions Settings(int mode, bool own, int edge)
+    private static ProcessingOptions Settings(int mode, bool own, int edge, IReadOnlyDictionary<long, TextureOverride> overrides)
     {
         if (mode is < 0 or > 3) throw new ArgumentOutOfRangeException(nameof(mode));
         if (mode == 0 && edge <= 0) throw new ArgumentOutOfRangeException(nameof(edge));
-        return new ProcessingOptions((AdaptiveMode)mode, mode != 0 && own, edge);
+        return new ProcessingOptions((AdaptiveMode)mode, mode != 0 && own, edge, overrides);
     }
 
     private static Dictionary<string, Rule> Plan(int edge, int quality)
@@ -52,18 +52,20 @@ internal sealed class EngineService
         return Classes.Order.ToDictionary(key => key, _ => new Rule("auto", edge) { Up = 0 });
     }
 
-    internal static long[] Preview(string path, int edge, int quality, bool own, CancellationToken token)
+    internal static long[] Preview(string path, int edge, int quality, bool own, CancellationToken token,
+        IReadOnlyDictionary<long, TextureOverride> overrides = null)
     {
         token.ThrowIfCancellationRequested();
-        return TexTool.CompareSizes(path, Plan(edge, quality), quality, 0, Settings((int)AdaptiveMode.Compact, own, edge), null, token, out _)
+        return TexTool.CompareSizes(path, Plan(edge, quality), quality, 0, Settings((int)AdaptiveMode.Compact, own, edge, overrides), null, token, out _)
             .Select(result => result.CardAfter).ToArray();
     }
 
     internal static RunResult Compress(string path, string outputDirectory, int mode, int edge,
-        int quality, bool own, CancellationToken token)
+        int quality, bool own, CancellationToken token,
+        IReadOnlyDictionary<long, TextureOverride> overrides = null)
     {
         token.ThrowIfCancellationRequested();
-        var settings = Settings(mode, own, edge);
+        var settings = Settings(mode, own, edge, overrides);
         var plan = Plan(edge, quality);
         var directory = Directory.CreateDirectory(outputDirectory).FullName;
         var stem = Path.GetFileNameWithoutExtension(path) + "_compressed";
@@ -90,7 +92,7 @@ internal sealed class EngineService
                     "alpha" => "透明细线",
                     "ink" => "明暗细线",
                     _ => "—"
-                }, Decision(s, mode, edge), s.EncodedMae)).ToArray();
+                }, Decision(s, mode, settings), s.EncodedMae)).ToArray();
 
             // Publish only after validation. A concurrent writer can win any individual name.
             for (int i = 1; ; i++)
@@ -106,7 +108,18 @@ internal sealed class EngineService
         finally { File.Delete(staged); }
     }
 
-    private static string Decision(TexStat stat, int mode, int edge) => stat.Choice switch
+    private static string Decision(TexStat stat, int mode, ProcessingOptions settings)
+    {
+        var rule = settings.OverrideFor(stat.Id);
+        if (rule.Format == null || stat.Choice == "unsupported") return Explain(stat, mode, settings.Resolution.Limit);
+        if (rule.Format == "keep") return "逐张保留原始字节（豁免上限）";
+        int edge = settings.SizingFor(rule).Limit;
+        string format = rule.Format == "auto" ? "自动" : stat.SourceFormat == "HDR" ? "保留 HDR" : "PNG";
+        string limit = rule.Limit > 0 ? $" ≤ {edge}px" : "";
+        return $"逐张{format}{limit} · {Explain(stat, mode, edge)}";
+    }
+
+    private static string Explain(TexStat stat, int mode, int edge) => stat.Choice switch
     {
         "failed" => "解码失败，保留原图",
         "unsupported" => "不支持的格式",

@@ -69,6 +69,10 @@ try
         File.WriteAllBytes(occupied, broken);
         hashes.Add(occupied, Digest(occupied));
         Console.WriteLine($"{Path.GetFileName(path)}  {EngineService.Check(path)}");
+        var entries = TextureCatalog.Load(path, default);
+        Assert(entries.Count > 0 && entries.Any(t => t.Thumbnail != null), "empty source catalog");
+        Console.WriteLine($"Catalog: {entries.Count} entries, {entries.Count(t => t.Thumbnail != null)} thumbnails, " +
+            $"{entries.Count(t => t.Parts.Length > 1)} shared");
         var preview = EngineService.Preview(path, edge, quality, own, default);
         Assert(preview.Length == 3 && preview.All(n => n > 0), "invalid preview");
         Assert(Directory.GetFiles(output).Length == hashes.Count, "preview or check wrote output");
@@ -91,6 +95,30 @@ try
     Assert(hashes.All(pair => pair.Value == Digest(pair.Key)), "existing file overwritten");
     Assert(Directory.GetFiles(output).Length == hashes.Count, "unexpected temporary files");
     Assert(EngineService.Discover([root.FullName], true).Count == expected.Length + hashes.Count, "extra PNGs");
+    // Real fixtures also exercise the edit path when two raster textures are available.
+    var editable = TextureCatalog.Load(sources[0], default)
+        .Where(t => t.Format is "PNG" or "JPEG").OrderByDescending(t => t.Bytes).Take(2).ToArray();
+    if (editable.Length == 2)
+    {
+        var choices = new Dictionary<long, TextureOverride>
+        {
+            [editable[0].Id] = new("keep", 0),
+            [editable[1].Id] = new("png", 256)
+        };
+        var estimate = EngineService.Preview(sources[0], 0, quality, false, default, choices);
+        var edited = EngineService.Compress(sources[0], output, 2, 0, quality, false, default, choices);
+        Assert(estimate[1] == edited.Bytes, "edited card preview differs from balanced output");
+        var original = CardDocument.Open(File.ReadAllBytes(sources[0]));
+        var changed = CardDocument.Open(File.ReadAllBytes(edited.Output));
+        Assert(original.Texture(editable[0].Id).SequenceEqual(changed.Texture(editable[0].Id)),
+            "real texture changed despite keep");
+        using var encodedTexture = new MemoryStream(changed.Texture(editable[1].Id));
+        using var bitmap = new System.Drawing.Bitmap(encodedTexture);
+        Assert(bitmap.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid &&
+            Math.Max(bitmap.Width, bitmap.Height) <= 256, "real PNG limit failed");
+        Console.WriteLine($"Edited fixture passed: kept {editable[0].Id}, PNG {editable[1].Id} at {bitmap.Width}x{bitmap.Height}");
+    }
+
     // A single slot owns this texture. Its protection must respect an explicit adaptive ceiling.
     var sample = Path.Combine(root.FullName, "exclusive.png");
     File.WriteAllBytes(sample, SampleCard.Create(768, 384));
@@ -135,6 +163,7 @@ try
         }
     }
     Console.WriteLine("Checked embedded PNG and HDR dimensions in all four modes");
+    CheckOverrides(root.CreateSubdirectory("overrides").FullName);
     UiSmoke.Run(sources[^1], root.FullName, sample);
     UiSmoke.VerifyClassic();
     Console.WriteLine("PASS");
@@ -163,4 +192,60 @@ static void Expect<T>(Action action) where T : Exception
     try { action(); }
     catch (T) { return; }
     throw new InvalidOperationException($"Expected {typeof(T).Name}");
+}
+
+static void CheckOverrides(string folder)
+{
+    const int cap = 384;
+    var input = Path.Combine(folder, "multi.png");
+    var output = Path.Combine(folder, "results");
+    var cover = CardDocument.Open(SampleCard.Create(96, 64)).Texture(1L);
+    var textures = Enumerable.Range(0, 4).Select(SampleCard.Swatch).ToArray();
+    var source = SampleCard.Pack(cover, textures);
+    File.WriteAllBytes(input, source);
+    Expect<OperationCanceledException>(() => TextureCatalog.Load(input, new CancellationToken(true)));
+    var catalog = TextureCatalog.Load(input, default).OrderBy(row => row.Id).ToArray();
+    Assert(catalog.Length == textures.Length, "missing catalog entries");
+    for (int i = 0; i < catalog.Length; i++)
+    {
+        var row = catalog[i];
+        Assert(row.Id == i + 1 && row.Bytes == textures[i].Length, "catalog ID or byte count");
+        Assert(row.Parts.Length > 0 && !string.IsNullOrWhiteSpace(row.Properties),
+            $"missing binding for texture {row.Id}");
+        Assert(row.Thumbnail is { PixelWidth: > 0 and <= 128, PixelHeight: > 0 and <= 128, IsFrozen: true }, "missing thumbnail");
+        Assert(row.Dimensions.Contains((640 + i * 16).ToString()) &&
+            row.Dimensions.Contains((320 + i * 8).ToString()), "incorrect catalog dimensions");
+    }
+    Assert(catalog[0].Parts.Length == 2 && catalog.Select(t => t.Kind).Distinct().Count() == 3,
+        "shared textures or different types lost");
+    Assert(!catalog[0].Parts.Intersect(catalog[1].Parts).Any(), "distinct clothing slots merged");
+    var rules = new Dictionary<long, TextureOverride>
+    {
+        [1] = new("keep", 128),
+        [2] = new("png", 256),
+        [3] = new("auto", 512),
+        [4] = new("auto", 0)
+    };
+    var estimates = EngineService.Preview(input, cap, 90, false, default, rules);
+    for (int mode = 0; mode <= 3; mode++)
+    {
+        var result = EngineService.Compress(input, output, mode, cap, 90, false, default, rules);
+        var file = File.ReadAllBytes(result.Output);
+        if (mode != 0) Assert(estimates[mode - 1] == file.Length, $"mode {mode} override preview mismatch");
+        var document = CardDocument.Open(file);
+        Assert(document.Texture(1L).SequenceEqual(textures[0]), $"mode {mode} changed kept bytes");
+        for (int id = 2; id <= 4; id++)
+        {
+            using var stream = new MemoryStream(document.Texture(id));
+            using var image = new System.Drawing.Bitmap(stream);
+            if (id == 2) Assert(image.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid,
+                $"mode {mode} failed to convert JPEG to PNG");
+            int expected = id == 2 ? 256 : cap;
+            int actual = Math.Max(image.Width, image.Height);
+            Assert(actual <= expected && (mode != 0 || actual == expected),
+                $"mode {mode} texture {id} has unexpected edge {actual}");
+        }
+    }
+    Assert(File.ReadAllBytes(input).SequenceEqual(source), "overrides changed the source");
+    Console.WriteLine("Checked texture catalog and per-texture settings in all four modes");
 }

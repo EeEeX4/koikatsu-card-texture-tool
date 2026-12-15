@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = model;
+        Closed += (_, _) => model.Editor.Active = false;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         model.PropertyChanged += (_, e) =>
@@ -68,12 +69,21 @@ public partial class MainWindow : Window
     }
 
     void ResetOutput(object sender, RoutedEventArgs e) => model.OutputDirectory = "";
-    void Details(object sender, RoutedEventArgs e) => Pages.SelectedIndex = 1;
+    void Details(object sender, RoutedEventArgs e) => DetailsPage.IsSelected = true;
+    void ChangePage(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource == Pages) model.Editor.Active = EditorPage?.IsSelected == true;
+    }
+
+    void Manage(object sender, RoutedEventArgs e) => EditorPage.IsSelected = true;
 
     void RowDetails(object sender, MouseButtonEventArgs e)
     {
         if (ItemsControl.ContainerFromElement(Queue, e.OriginalSource as DependencyObject) is DataGridRow)
-            Pages.SelectedIndex = 1;
+        {
+            if (model.HasResult) DetailsPage.IsSelected = true;
+            else EditorPage.IsSelected = true;
+        }
     }
 
     void CompareFiles(object sender, RoutedEventArgs e)

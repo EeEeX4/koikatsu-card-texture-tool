@@ -40,12 +40,30 @@ internal abstract class ObservableModel : INotifyPropertyChanged
     }
 }
 
-internal sealed class CardItem(string path, long bytes) : ObservableModel
+internal sealed class CardItem(string path, long bytes, DateTime modified) : ObservableModel
 {
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
     internal long Bytes { get; } = bytes;
     public string Size => FormatBytes(Bytes);
+    internal IReadOnlyDictionary<long, TextureOverride> Rules { get; private set; } = new Dictionary<long, TextureOverride>();
+    internal IReadOnlyDictionary<long, TextureOverride>? PreviousRules { get; private set; }
+    public string RuleLabel => Rules.Count == 0 ? "" : $"  ·  {Rules.Count} 张自定义";
+    internal void CheckSource()
+    {
+        var file = new FileInfo(Path);
+        if (!file.Exists || file.Length != Bytes || file.LastWriteTimeUtc != modified)
+            throw new IOException("原卡已变更或移走，请从队列移除后重新添加。");
+    }
+
+    internal void ReplaceRules(IReadOnlyDictionary<long, TextureOverride> next, bool undo)
+    {
+        PreviousRules = undo ? null : Rules;
+        Rules = next;
+        Notify(nameof(RuleLabel));
+        Result(null);
+        Update("待处理", Rules.Count == 0 ? "" : $"已设置 {Rules.Count} 张贴图的独立规则，下次试算和压缩时生效。");
+    }
     public string State { get; private set; } = "待处理";
     public string Output { get; private set; } = "";
     public string After { get; private set; } = "—";
@@ -118,6 +136,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
             if (selected != null) selected.PropertyChanged -= CurrentChanged;
             Set(ref selected, value);
             if (selected != null) selected.PropertyChanged += CurrentChanged;
+            Editor.CardChanged();
             Notify(nameof(HasSelection));
             Notify(nameof(HasResult));
             CommandManager.InvalidateRequerySuggested();
@@ -165,7 +184,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
         1 => "优先减小体积，按贴图内容自动调整尺寸。",
         2 => "综合体积和编码误差，优先保护蕾丝、网格与细线。",
         3 => "偏重细节保留，允许使用更大的贴图。",
-        _ => "所有贴图使用同一长边上限。"
+        _ => "统一限制长边，原样保留的贴图除外。"
     };
     public int Edge { get => edge; set => Set(ref edge, value); }
     public int Quality { get => quality; set => Option(ref quality, value); }
@@ -225,8 +244,20 @@ internal sealed class WorkspaceViewModel : ObservableModel
     public ICommand RemoveCommand { get; }
     public ICommand CancelCommand { get; }
 
+    public TextureEditorViewModel Editor { get; }
+
+    internal void EditRules(CardItem card, IReadOnlyDictionary<long, TextureOverride> rules, bool undo = false)
+    {
+        if (IsBusy || card != Selected) return;
+        card.ReplaceRules(rules, undo);
+        ResetPreview();
+        Progress = 0;
+        Status = $"{card.Name} · {card.Rules.Count} 张贴图使用独立规则，重新试算可查看预计体积";
+    }
+
     public WorkspaceViewModel()
     {
+        Editor = new TextureEditorViewModel(this);
         bool Ready() => !IsBusy && Cards.Count > 0;
         ICommand Batch(string action) => new Command(() => _ = RunAsync(t => ProcessAsync(action, t)), Ready);
         PreviewCommand = Batch("试算");
@@ -285,6 +316,17 @@ internal sealed class WorkspaceViewModel : ObservableModel
         }
     }
 
+    internal Task ExportAsync(CardItem card, long id, string destination) => RunAsync(async token =>
+    {
+        Status = $"正在导出原图 · TexID {id}";
+        await Task.Run(() =>
+        {
+            card.CheckSource();
+            TextureCatalog.Export(card.Path, id, destination, token);
+        }, token);
+        Status = $"已导出原图 · {destination}";
+    });
+
     public Task ImportAsync(IEnumerable<string> paths) => RunAsync(async token =>
     {
         Status = "正在查找卡片…";
@@ -311,7 +353,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
                         .Contains(OutputFolder, StringComparer.OrdinalIgnoreCase)
                         || (excluded != null && full.StartsWith(excluded, StringComparison.OrdinalIgnoreCase)))) continue;
                     if (!known.Add(full)) continue;
-                    items.Add(new CardItem(full, info.Length));
+                    items.Add(new CardItem(full, info.Length, info.LastWriteTimeUtc));
                 }
                 catch (Exception ex) { failed++; error = ex.Message; }
             }
@@ -360,9 +402,11 @@ internal sealed class WorkspaceViewModel : ObservableModel
             try
             {
                 string path = card.Path;
+                var rules = card.Rules;
+                if (rules.Count > 0 && action != "检查") card.CheckSource();
                 if (action == "试算")
                 {
-                    var sizes = await Task.Run(() => EngineService.Preview(path, adaptiveLimit, q, o, token), token);
+                    var sizes = await Task.Run(() => EngineService.Preview(path, adaptiveLimit, q, o, token, rules), token);
                     for (int k = 0; k < 3; k++) totals[k] += sizes[k];
                     includedBytes += card.Bytes;
                     card.Update("已试算");
@@ -377,8 +421,8 @@ internal sealed class WorkspaceViewModel : ObservableModel
                     card.Result(null);
                     string folder = output.Length > 0 ? output : Path.Combine(Path.GetDirectoryName(path)!, OutputFolder);
                     var result = await Task.Run(() =>
-                        EngineService.Compress(path, folder, m, m == 0 ? e : adaptiveLimit, q, m != 0 && o, token), token);
-                    card.Result(result, settings);
+                        EngineService.Compress(path, folder, m, m == 0 ? e : adaptiveLimit, q, m != 0 && o, token, rules), token);
+                    card.Result(result, settings + card.RuleLabel);
                     card.Update("已压缩", result.Output);
                 }
             }

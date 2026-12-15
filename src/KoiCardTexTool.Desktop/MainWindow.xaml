@@ -1,7 +1,8 @@
 <Window x:Class="KoiCardTexTool.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:local="clr-namespace:KoiCardTexTool.Desktop"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="KoiCardTexTool  ·  贴图压缩工具 2.0 预览版 2"
+        Title="KoiCardTexTool  ·  贴图压缩工具 2.0 预览版 3"
         Width="1180" Height="804" MinWidth="950" MinHeight="630"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         FontFamily="Microsoft YaHei UI" FontSize="14" Foreground="#193E3B" Background="#F3F6F5"
@@ -24,7 +25,7 @@
                     <TextBlock Margin="14,0,12,0" Text="KoiCardTexTool" FontFamily="Segoe UI" FontSize="22"
                                FontWeight="SemiBold" VerticalAlignment="Center" Foreground="White"/>
                     <Border Background="#2A5753" CornerRadius="5" Padding="8,4" VerticalAlignment="Center">
-                        <TextBlock Text="2.0  PREVIEW 2" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="#B5F6E4"/>
+                        <TextBlock Text="2.0  PREVIEW 3" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="#B5F6E4"/>
                     </Border>
                 </StackPanel>
             </DockPanel>
@@ -37,8 +38,8 @@
                 <TextBlock VerticalAlignment="Center" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
             </DockPanel>
         </Border>
-        <TabControl x:Name="Pages" Margin="24,8,24,18" Background="Transparent" BorderThickness="0" Padding="0,12,0,0">
-            <TabItem Header="压缩队列">
+        <TabControl x:Name="Pages" SelectionChanged="ChangePage" Margin="24,8,24,18" Background="Transparent" BorderThickness="0" Padding="0,12,0,0">
+            <TabItem x:Name="QueuePage" Header="压缩队列">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition/>
@@ -154,7 +155,9 @@
                                 </StackPanel>
                             </DockPanel>
                             <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                                <Button Content="贴图明细  →" DockPanel.Dock="Right" Click="Details" Margin="6,0,0,0" Padding="10,6"/>
+                                <Button Content="贴图管理  →" DockPanel.Dock="Right" Click="Manage" Margin="6,0,0,0"
+                                        IsEnabled="{Binding HasSelection}" Style="{StaticResource Primary}" Padding="10,6"/>
+                                <Button Content="贴图明细" DockPanel.Dock="Right" Click="Details" Margin="6,0,0,0" Padding="10,6"/>
                                 <Button Content="打开目录" DockPanel.Dock="Right" Click="Reveal" Padding="10,6" IsEnabled="{Binding HasSelection}"/>
                                 <TextBlock Text="{Binding Selected.Path, TargetNullValue='', FallbackValue=''}" ToolTip="{Binding Selected.Path}"
                                            FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -173,14 +176,16 @@
                             <Grid>
                                 <DataGrid x:Name="Queue" ItemsSource="{Binding Cards}" SelectedItem="{Binding Selected}" MouseDoubleClick="RowDetails">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="文件名" Binding="{Binding Name}" Width="*" MinWidth="130">
-                                            <DataGridTextColumn.ElementStyle>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                                    <Setter Property="ToolTip" Value="{Binding Path}"/>
-                                                </Style>
-                                            </DataGridTextColumn.ElementStyle>
-                                        </DataGridTextColumn>
+                                        <DataGridTemplateColumn Header="文件名" SortMemberPath="Name" Width="*" MinWidth="130">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel ToolTip="{Binding Path}">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding RuleLabel}" Foreground="#086B5F" FontSize="12"/>
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
                                         <DataGridTextColumn Header="原体积" Binding="{Binding Size}" Width="88"/>
                                         <DataGridTextColumn Header="压缩后" Binding="{Binding After}" Width="88"/>
                                         <DataGridTextColumn Header="节省" Binding="{Binding Saved}" Width="70"/>
@@ -211,7 +216,10 @@
                     </Border>
                 </Grid>
             </TabItem>
-            <TabItem Header="贴图明细">
+            <TabItem Header="贴图管理" x:Name="EditorPage">
+                <local:TexturePanel x:Name="Browser" DataContext="{Binding Editor}"/>
+            </TabItem>
+            <TabItem x:Name="DetailsPage" Header="贴图明细">
                 <Border Style="{StaticResource Panel}" Padding="20">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
@@ -242,7 +250,14 @@
                                     <DataGridTextColumn Header="节省" Binding="{Binding Saved, StringFormat=N0}" Width="96"/>
                                     <DataGridTextColumn Header="MAE" Binding="{Binding Mae, StringFormat=F2}" Width="70"/>
                                     <DataGridTextColumn Header="细节保护" Binding="{Binding Protection}" Width="84"/>
-                                    <DataGridTextColumn Header="处理依据" Binding="{Binding Decision}" Width="*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="处理依据" Binding="{Binding Decision}" Width="*" MinWidth="150">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                                <Setter Property="ToolTip" Value="{Binding Decision}"/>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock Text="请先在压缩队列中完成压缩，再选择卡片查看明细。" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -260,7 +275,7 @@
                     </DockPanel>
                 </Border>
             </TabItem>
-            <TabItem Header="使用说明">
+            <TabItem x:Name="GuidePage" Header="使用说明">
                 <Border Style="{StaticResource Panel}" Padding="36">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel MaxWidth="800" HorizontalAlignment="Left">
@@ -272,12 +287,15 @@
                                        Text="紧凑、均衡和画质优先会逐张分析贴图，自动选择分辨率。默认不设手动上限。需要控制最大尺寸时，展开高级设置，勾选限制最大长边。即使放宽独占贴图的尺寸限制，手动上限仍然优先。"/>
                             <TextBlock Margin="0,0,0,24" TextWrapping="Wrap" LineHeight="26"
                                        Text="固定上限模式统一限制可处理的贴图长边。无法识别的格式原样保留。为满足上限，部分贴图可能比原图占用更多字节。试算始终比较三个自适应档位，并沿用自适应高级设置。切换模式或修改固定最大长边会保留试算结果。"/>
+                            <TextBlock Text="按部位管理贴图" Style="{StaticResource Heading}"/>
+                            <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
+                                       Text="压缩前打开贴图管理，按部位或类型筛选，选中贴图并应用规则。共享贴图的修改影响引用它的全部部位。单图上限与全局上限取较小值，原样保留会跳过压缩和尺寸限制。规则只属于当前队列里的这张卡，移除卡片或退出程序后清除。"/>
                             <TextBlock Text="检查输出与画质" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="新卡默认放在原卡旁的 KoiTexture-Output 目录，遇到同名文件会自动编号。双击队列行可查看贴图明细，再双击贴图检查颜色、透明度和差异。顶部的画质对照可手动选择两张卡。"/>
+                                       Text="新卡默认放在原卡旁的 KoiTexture-Output 目录，遇到同名文件会自动编号。双击已压缩的队列行可查看贴图明细，再双击贴图检查颜色、透明度和差异。顶部的画质对照可手动选择两张卡。"/>
                             <TextBlock Text="继续使用经典功能" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="通过右上角经典界面打开所选原卡，使用按部位或分类设置、预设、提取、删除、修复以及多语言界面。两个窗口独立运行，参数与队列不会同步。原有命令行仍可使用，参数 --classic 可直接启动经典界面。"/>
+                                       Text="通过右上角经典界面打开所选原卡，使用旧版预设、批量提取、删除、修复以及多语言界面。两个窗口独立运行，参数与队列不会同步。原有命令行仍可使用，参数 --classic 可直接启动经典界面。"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>

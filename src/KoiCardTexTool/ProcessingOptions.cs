@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 
 namespace KoiCardTexTool
 {
+    internal readonly record struct TextureOverride(string Format, int Limit);
+
     // Capture on the launching thread, once for all cards in the operation.
     internal sealed class ProcessingOptions
     {
@@ -31,10 +33,23 @@ namespace KoiCardTexTool
         internal readonly HashSet<string> ForceJpgClasses = new(TexTool.ForceJpgClasses, TexTool.ForceJpgClasses.Comparer);
 
         internal readonly ResolutionPolicy Resolution;
-        internal ProcessingOptions(AdaptiveMode mode, bool protectOwn, int limit) : this(adaptive: mode)
+        private readonly Dictionary<long, TextureOverride> overrides;
+        internal TextureOverride OverrideFor(object key) =>
+            key is long id && overrides != null && overrides.TryGetValue(id, out var value) ? value : default;
+
+        internal ResolutionPolicy SizingFor(TextureOverride value) =>
+            value.Limit > 0 ? new ResolutionPolicy(Resolution.Clamp(value.Limit)) : Resolution;
+
+        internal ProcessingOptions(AdaptiveMode mode, bool protectOwn, int limit,
+            IReadOnlyDictionary<long, TextureOverride> overrides = null) : this(adaptive: mode)
         {
             Resolution = new ResolutionPolicy(limit);
             ProtectOwn = protectOwn;
+            if (overrides == null) return;
+            this.overrides = new(overrides);
+            foreach (var value in this.overrides.Values)
+                if (value.Limit < 0 || value.Format is not ("keep" or "auto" or "png"))
+                    throw new ArgumentException("无效的逐张贴图规则", nameof(overrides));
         }
 
         internal ProcessingOptions(int cards = 1, int textures = 0, AdaptiveMode adaptive = AdaptiveMode.Off)

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using KoiCardTexTool;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -86,6 +88,102 @@ internal static class UiSmoke
         encoder.Save(stream);
     }
 
+    static async Task VerifyEditor(MainWindow window, WorkspaceViewModel vm, string root)
+    {
+        vm.ClearCommand.Execute(null);
+        string multi = Path.Combine(root, "overrides", "multi.png");
+        string sibling = Path.Combine(root, "other.png");
+        File.Copy(multi, sibling);
+        await vm.ImportAsync([multi, sibling]);
+        vm.Selected = vm.Cards.Single(c => c.Path == multi);
+        var card = vm.Selected;
+        var other = vm.Cards.Single(c => c != card);
+        vm.PreviewCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(vm.PreviewBalanced != "—", vm.Status);
+
+        window.EditorPage.IsSelected = true;
+        var editor = vm.Editor;
+        var panel = window.Browser;
+        await Until(() => editor.Rows.Length == 4);
+        await Layout(window, "library");
+        Require(editor.Active && panel.Table.Items.Count == 4 && editor.Current != null, "editor data binding");
+        editor.Search = "1";
+        Require(editor.Rows.Length == 1 && editor.Current.Entry.Id == 1, "exact numeric TexID filter");
+        editor.ClearFilters();
+        panel.KindFilter.SelectedItem = "主贴图";
+        Require(editor.Rows.Length == 2, "texture class filter");
+        editor.ClearFilters();
+        panel.PartFilter.SelectedItem = editor.Rows.Single(r => r.Entry.Id == 4).Entry.Parts.Single();
+        Require(editor.Rows.Length == 1, "part filter");
+        panel.FormatChoice.SelectedIndex = 2;
+        Require(!editor.CanLimit, "keep mode allows size changes");
+        panel.ApplyOne.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Require(card.Rules.Count == 1 && vm.PreviewBalanced == "—", "custom rule failed to invalidate estimate");
+        long kept = editor.Current.Entry.Id;
+        editor.ClearFilters();
+        panel.SearchBox.Text = "JPEG";
+        await Until(() => editor.Rows.Length == 1);
+        Require(editor.Current.Entry.Format == "JPEG", "search did not match image type");
+        editor.ClearFilters();
+        panel.FormatChoice.SelectedIndex = 1;
+        panel.LimitChoice.SelectedIndex = 1;
+        editor.Apply(true);
+        Require(card.Rules.Count == 4 && card.Rules.Values.All(r => r.Limit == 256), "apply to filtered rows");
+        editor.Undo();
+        Require(card.Rules.Count == 1 && card.Rules[kept].Format == "keep", "undo bulk edit");
+        editor.OnlyCustom = true;
+        Require(editor.Rows.Length == 1 && editor.Current.Entry.Id == kept, "custom filter");
+        panel.SourcePicker.SelectedItem = other;
+        await Until(() => vm.Selected == other && editor.Rows.Length == 4);
+        Require(editor.Rows.All(row => !row.Custom), "same TexID on another card inherited a rule");
+        vm.Selected = card;
+        vm.Selected = other;
+        vm.Selected = card;
+        await Until(() => editor.Rows.Length == 4);
+        Require(editor.Rows.Single(row => row.Custom).Entry.Id == kept, "stale scan replaced active card");
+        editor.Current = editor.Rows.Single(row => row.Entry.Id == 1);
+        Require(editor.Current.Shared, "shared texture warning missing");
+        panel.FormatChoice.SelectedIndex = 1;
+        panel.LimitChoice.SelectedIndex = 1;
+        editor.Apply(false);
+        await Layout(window, "rules");
+        var exported = Path.Combine(root, "export.png");
+        await vm.ExportAsync(card, 1, exported);
+        Require(CardDocument.Open(File.ReadAllBytes(multi)).Texture(1L).SequenceEqual(File.ReadAllBytes(exported)),
+            "export must preserve the embedded file");
+        await vm.ExportAsync(card, 2, exported);
+        Require(vm.Status.Contains("已存在") && CardDocument.Open(File.ReadAllBytes(multi)).Texture(1L)
+            .SequenceEqual(File.ReadAllBytes(exported)), "export overwrote an existing file");
+        window.QueuePage.IsSelected = true;
+        Require(!editor.Active && card.Rules.Count == 2, "leaving editor discarded edits");
+        vm.Selected = other;
+        vm.RemoveCommand.Execute(null);
+        vm.Mode = 2;
+        vm.PreviewCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        vm.CompressCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(card.Output.Length > 0 && card.After == vm.PreviewBalanced &&
+            card.Rows.Count(row => row.Decision.StartsWith("逐张")) == 2, vm.Status + card.Message);
+        var source = CardDocument.Open(File.ReadAllBytes(multi));
+        var result = CardDocument.Open(File.ReadAllBytes(card.Output));
+        Require(source.Texture(kept).SequenceEqual(result.Texture(kept)), "UI keep changed original texture");
+        Require(card.Rows.Single(row => row.Id == kept.ToString()).After == "688x344", "missing kept dimensions");
+        window.DetailsPage.IsSelected = true;
+        await Layout(window, "ruled-details");
+        window.EditorPage.IsSelected = true;
+        editor.ClearCard();
+        Require(card.Rules.Count == 0 && !vm.HasResult && vm.PreviewBalanced == "—", "clear rules left stale output");
+        editor.Undo();
+        Require(card.Rules.Count == 2, "undo clear");
+        File.SetLastWriteTimeUtc(multi, DateTime.UtcNow.AddMinutes(-10));
+        vm.CompressCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(card.State == "压缩失败" && card.Message.Contains("原卡已变更"), "changed source was accepted");
+        Console.WriteLine("WPF editor passed filters, isolation, overrides, undo, output checks and source-change guard");
+    }
+
     static async Task Verify(string path, string root, string sample)
     {
         var window = new MainWindow([]);
@@ -117,7 +215,7 @@ internal static class UiSmoke
         Require(vm.Selected.ResultSettings.Contains("逐图自动选择") && vm.Selected.ResultSummary.Length > 0,
             "missing resolution summary");
         await Layout(window, "result");
-        window.Pages.SelectedIndex = 1;
+        window.DetailsPage.IsSelected = true;
         await Layout(window, "details");
         Require(window.Textures.Items.Count == vm.Selected.Rows.Count, "detail grid");
         var compare = new CompareWindow(path, vm.Selected.Output);
@@ -132,7 +230,7 @@ internal static class UiSmoke
             Require(images.Right != null && (images.Left == null) == (mode == 2), images.Status);
         }
         compare.Close();
-        window.Pages.SelectedIndex = 2;
+        window.GuidePage.IsSelected = true;
         await Layout(window, "guide");
         vm.Quality = 85;
         Require(vm.PreviewBalanced == "—", "stale preview after quality change");
@@ -186,6 +284,7 @@ internal static class UiSmoke
         window.LimitToggle.IsChecked = false;
         Require(vm.AdaptiveLimit == 0 && vm.Limit == 512 && vm.Edge == 1024 && vm.PreviewQuality == "—",
             "disabling ceiling lost settings or retained stale preview");
+        await VerifyEditor(window, vm, root);
         window.Close();
         Console.WriteLine("WPF queue, preview, compression, detail, comparison and cancellation passed");
     }

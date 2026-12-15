@@ -1,0 +1,54 @@
+using System.IO;
+using Microsoft.Win32;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace KoiCardTexTool.Desktop;
+
+public partial class TexturePanel : UserControl
+{
+    public TexturePanel() => InitializeComponent();
+    TextureEditorViewModel Editor => (TextureEditorViewModel)DataContext;
+
+    void ApplySingle(object sender, RoutedEventArgs e) => Editor.Apply(false);
+    void Undo(object sender, RoutedEventArgs e) => Editor.Undo();
+    void ClearFilters(object sender, RoutedEventArgs e) => Editor.ClearFilters();
+    void GoBack(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow window) window.QueuePage.IsSelected = true;
+    }
+
+    async void Export(object sender, RoutedEventArgs e)
+    {
+        if (Editor.Current is not { } row || Editor.Workspace.Selected is not { } card) return;
+        string ext = row.Entry.Format switch
+        {
+            "JPEG" => "jpg", "PNG" => "png", "HDR" => "hdr", "EXR" => "exr", _ => "bin"
+        };
+        var dialog = new SaveFileDialog
+        {
+            Title = "导出原图到新文件", DefaultExt = "." + ext,
+            Filter = $"{row.Entry.Format} (*.{ext})|*.{ext}",
+            FileName = $"{Path.GetFileNameWithoutExtension(card.Name)}_TexID{row.Entry.Id}.{ext}",
+            OverwritePrompt = false
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
+            await Editor.Workspace.ExportAsync(card, row.Entry.Id, dialog.FileName);
+    }
+
+    void ApplyFiltered(object sender, RoutedEventArgs e)
+    {
+        int count = Editor.Rows.Length;
+        if (count == 0) return;
+        string prompt = $"将「{Editor.DraftLabel}」应用到本卡筛选出的 {count} 张贴图？\n已有规则将被替换，共享贴图的所有引用部位都会受到影响。";
+        if (MessageBox.Show(Window.GetWindow(this), prompt, "批量设置贴图", MessageBoxButton.OKCancel,
+            MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK) Editor.Apply(true);
+    }
+
+    void ClearCard(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(Window.GetWindow(this), "清除本卡所有贴图规则，包括被筛选隐藏的贴图？",
+            "恢复全局设置", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel)
+            == MessageBoxResult.OK) Editor.ClearCard();
+    }
+}

@@ -2561,12 +2561,12 @@ namespace KoiCardTexTool
 
         /// <summary>把 HDR 贴图按线性空间缩到上限内并重新编码成 RGBE。
         /// 返回 null 表示不改（尺寸已经够小 / 编出来反而更大 / 头部异常），调用方原样保留。</summary>
-        static byte[] ReduceHdr(byte[] raw, Rule rule, string mode, int maxSize, int maskSize, Action<string> log, ref TexStat st, ProcessingOptions options)
+        static byte[] ReduceHdr(byte[] raw, Rule rule, string mode, int maxSize, int maskSize, Action<string> log, ref TexStat st, AdaptiveMode adaptive, ResolutionPolicy sizing)
         {
             int pw, ph;
             if (!Hdr.PeekSize(raw, out pw, out ph))
             {
-                if (options.Resolution.Limit > 0)
+                if (sizing.Limit > 0)
                     throw new InvalidDataException($"TexID {st.Id} 无法读取 HDR 尺寸，无法确认长边上限。");
                 log("  [跳过] TexID " + st.Id + ": HDR 头部异常，原样保留");
                 return null;
@@ -2575,7 +2575,7 @@ namespace KoiCardTexTool
             st.After = pw + "x" + ph;
             int cap = rule != null ? rule.Size : (mode == "png" ? maskSize : maxSize);
             int source = Math.Max(pw, ph);
-            cap = options.Resolution.Clamp(options.Resolution.Initial(options.Adaptive, source, cap));
+            cap = sizing.Clamp(sizing.Initial(adaptive, source, cap));
             if (cap <= 0 || source <= cap)
             {
                 log(L.F("  [HDR] TexID {0}: {1}x{2} 未超过上限 {3}，原样保留（{4} 字节）",
@@ -2590,7 +2590,7 @@ namespace KoiCardTexTool
                 var sm = Hdr.ResizeBox(im, nw, nh);
                 var enc = Hdr.Encode(sm);
                 st.After = nw + "x" + nh;
-                if (enc.Length >= raw.Length && !options.Resolution.Exceeds(source))
+                if (enc.Length >= raw.Length && !sizing.Exceeds(source))
                 {
                     st.After = pw + "x" + ph;
                     log(L.F("  [HDR] TexID {0}: 重新编码后没有更小（{1} → {2} 字节），原样保留",
@@ -2603,7 +2603,7 @@ namespace KoiCardTexTool
             }
             catch (Exception ex)
             {
-                if (options.Resolution.Exceeds(source)) throw;
+                if (sizing.Exceeds(source)) throw;
                 st.After = pw + "x" + ph;
                 log(L.F("  [跳过] TexID {0}: HDR 处理失败（{1}），原样保留", st.Id, ex.Message));
                 return null;
@@ -2797,14 +2797,22 @@ namespace KoiCardTexTool
                     {
                         using var stream = new MemoryStream(v.B, v.Off, v.Len, false);
                         using var im = Image.FromStream(stream, false, false);
-                        _ = im.Width;
+                        int width = im.Width;
+                        if (jobs?[i].St.Choice == "custom-keep")
+                            jobs[i].St.Before = jobs[i].St.After = $"{width}x{im.Height}";
                     }
                     catch (Exception ex) { msg = "TexID " + dic.Keys[i] + " 无法解码: " + ex.Message; return false; }
                 }
                 else if (fmt == TexFmt.Hdr)
                 {
                     // HDR 走自己的解码器整张解一遍，能解通才算这一步通过
-                    try { var im = Hdr.Decode(v.Bytes()); if (im.W <= 0 || im.H <= 0) { msg = "TexID " + dic.Keys[i] + " HDR 尺寸异常"; return false; } }
+                    try
+                    {
+                        var im = Hdr.Decode(v.Bytes());
+                        if (im.W <= 0 || im.H <= 0) { msg = "TexID " + dic.Keys[i] + " HDR 尺寸异常"; return false; }
+                        if (jobs?[i].St.Choice == "custom-keep")
+                            jobs[i].St.Before = jobs[i].St.After = $"{im.W}x{im.H}";
+                    }
                     catch (Exception ex) { msg = "TexID " + dic.Keys[i] + " HDR 解码失败: " + ex.Message; return false; }
                     nHdr++;
                 }

@@ -18,6 +18,17 @@ namespace KoiCardTexTool
             {
                 var (j, v, fmt, pl, rule, keep) = decision;
                 if (keep) return j;
+                var custom = options.OverrideFor(j.Key);
+                if (custom.Format == "keep")
+                {
+                    j.St.Choice = "custom-keep";
+                    j.St.Fmt = "keep";
+                    j.St.Mode = j.St.Cls + "/原样";
+                    j.St.OutBytes = v.Len;
+                    return j;
+                }
+                bool forcePng = custom.Format == "png";
+                var sizing = options.SizingFor(custom);
                 var key = j.Key;
                 var st = j.St;
                 var cls = st.Cls;
@@ -43,7 +54,7 @@ namespace KoiCardTexTool
                     // HDR 不是 Raster 图，走不了 GDI+：只能线性空间缩放后按 RGBE 重新编码
                     // （格式保持 HDR，加载路径与原图完全一致，不会变成 JPEG/PNG）。
                     st.Mode = "HDR";
-                    outp = ReduceHdr(v.Bytes(), rule, mode, maxSize, maskSize, lg, ref st, options);
+                    outp = ReduceHdr(v.Bytes(), rule, mode, maxSize, maskSize, lg, ref st, options.Adaptive, sizing);
                     if (outp == null) { st.Fmt = "orig"; st.Mode = "HDR 原样"; j.Skipped.Add(L.F("TexID {0} (HDR): 没有缩小（已在下限内或编码后更大），原样保留", key)); }
                     else st.Fmt = "HDR";
                 }
@@ -107,7 +118,7 @@ namespace KoiCardTexTool
                                 // 依据是**游戏内实测**：matcap 转 JPEG 观感基本无影响。
                                 // 注意 JPEG 没有 alpha → 会丢 alpha；这里统计"被强制转但 alpha 非平坦"的张数，
                                 // 让风险面可见（上一轮凭空多出反光就是丢了在用着的 alpha）。
-                                if (options.ForceJpgClasses.Count > 0 && options.ForceJpgClasses.Contains(cls)
+                                if (!forcePng && options.ForceJpgClasses.Count > 0 && options.ForceJpgClasses.Contains(cls)
                                     && (options.ForceJpgAlphaLevel == 0
                                         || (options.ForceJpgAlphaLevel == 1 && flatAlpha)
                                         || (options.ForceJpgAlphaLevel == 2 && (flatAlpha || alphaCircleOnly))))
@@ -130,7 +141,7 @@ namespace KoiCardTexTool
                                 //                ② **alpha 全为 255**（JPEG 没有 alpha 通道，先确认没东西可丢）
                                 // 只靠 ① 会踩坑：KKUTS/Goo 名字里没 alpha 却用 alpha；连 main_opaque 也用
                                 // （AlphaTest 队列 + _Cutoff）。实测丢 alpha 会让材质凭空多出满值反光。
-                                if (options.NonalphaJpeg && flatAlpha && AllShadersNonAlpha(texShaders, key))
+                                if (!forcePng && options.NonalphaJpeg && flatAlpha && AllShadersNonAlpha(texShaders, key))
                                 {
                                     if (!useJpg)
                                     {
@@ -149,9 +160,10 @@ namespace KoiCardTexTool
                                 // ---- 独占贴图保护：只被一个部位引用的贴图，放宽上限 ----
                                 // 依据：这类贴图体积占比小（实测全卡 8.4%），却承载该部位 100% 的自身细节；
                                 // 按字节加权的质量评估和统一上限都会低估它。放宽后仍受"不放大"约束。
+                                if (forcePng) useJpg = autoMode = false;
                                 int ruleCap = cap, exclusive = 0;
                                 int sourceEdge = Math.Max(w, h);
-                                var sizing = options.Resolution;
+
                                 cap = sizing.Initial(options.Adaptive, sourceEdge, ruleCap);
                                 if (options.ProtectOwn)
                                 {
@@ -360,7 +372,7 @@ namespace KoiCardTexTool
                                     // 而且日志里还写着目标尺寸（st.After 是 tw x th），看起来像"放大了"。
                                     // 实测就是这样骗过去的：日志报 2048x2048，产物里其实是原始 1024x1024。
                                     // A manual cap outranks the usual "keep smaller original" fallback.
-                                    if (!upApplied && !sizing.Exceeds(sourceEdge) && use.Length >= v.Len) { use = null; fmtName = "orig"; j.NSame++; }
+                                    if (!upApplied && !sizing.Exceeds(sourceEdge) && (!forcePng || fmt == TexFmt.Png) && use.Length >= v.Len) { use = null; fmtName = "orig"; j.NSame++; }
                                     // 无损再优化 JPEG：最优哈夫曼（像素逐位不变）。同样只在"本来就用我们
                                     // 重编码出来的 JPEG"时替换 —— 不改变哪些贴图走 JPEG。
                                     if (use != null && ReferenceEquals(use, jpgNew) && options.OptimizeJpeg)
@@ -504,7 +516,9 @@ namespace KoiCardTexTool
                     {
                         // 一张贴图解码失败不能废掉整张卡：原样保留这一张，其余照常压。
                         if (j.Baseline != null) return j.Baseline;
-                        if (options.Resolution.Limit > 0)
+                        if (forcePng && fmt != TexFmt.Png)
+                            throw new InvalidDataException($"TexID {key} 无法转换为 PNG。", ex);
+                        if (sizing.Limit > 0)
                             throw new InvalidDataException($"TexID {key} 无法确认长边上限，已停止处理此卡。", ex);
                         j.St.Choice = "failed";
                         j.ErrorGain = 0; outp = null; st.Fmt = "orig"; st.Mode = FmtName(fmt) + " 解码失败，原样";
