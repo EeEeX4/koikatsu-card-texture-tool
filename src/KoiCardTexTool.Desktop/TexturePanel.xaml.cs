@@ -2,6 +2,7 @@ using System.IO;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace KoiCardTexTool.Desktop;
 
@@ -16,6 +17,31 @@ public partial class TexturePanel : UserControl
     void GoBack(object sender, RoutedEventArgs e)
     {
         if (Window.GetWindow(this) is MainWindow window) window.QueuePage.IsSelected = true;
+    }
+
+    void ViewRow(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(Table, e.OriginalSource as DependencyObject) is DataGridRow)
+            ViewImage(sender, e);
+    }
+
+    void ViewImage(object sender, MouseButtonEventArgs e)
+    {
+        if (Editor.Current is not { } row || Editor.Workspace.Selected is not { } card) return;
+        try
+        {
+            card.CheckSource();
+            new TextureViewer(card.Path, row.Entry.Id) { Owner = Window.GetWindow(this) }.Show();
+        }
+        catch (IOException error) { MessageBox.Show(Window.GetWindow(this), error.Message, "预览失败"); }
+    }
+
+    void Isolate(object sender, RoutedEventArgs e)
+    {
+        if (!Editor.CanIsolate || Editor.Workspace.IsBusy) return;
+        string prompt = $"替换本卡全部单图规则，只压缩「{Editor.Group}」独有的贴图？\n本组独有的贴图将跟随全局设置，其他贴图和跨组共享贴图全部原样保留。可撤销这一步。";
+        if (MessageBox.Show(Window.GetWindow(this), prompt, "仅压缩本组", MessageBoxButton.OKCancel,
+            MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK) Editor.IsolateGroup();
     }
 
     async void Export(object sender, RoutedEventArgs e)

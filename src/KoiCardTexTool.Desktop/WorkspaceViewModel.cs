@@ -245,6 +245,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
     public ICommand CancelCommand { get; }
 
     public TextureEditorViewModel Editor { get; }
+    public PresetViewModel Presets { get; }
 
     internal void EditRules(CardItem card, IReadOnlyDictionary<long, TextureOverride> rules, bool undo = false)
     {
@@ -258,6 +259,7 @@ internal sealed class WorkspaceViewModel : ObservableModel
     public WorkspaceViewModel()
     {
         Editor = new TextureEditorViewModel(this);
+        Presets = new PresetViewModel(this);
         bool Ready() => !IsBusy && Cards.Count > 0;
         ICommand Batch(string action) => new Command(() => _ = RunAsync(t => ProcessAsync(action, t)), Ready);
         PreviewCommand = Batch("试算");

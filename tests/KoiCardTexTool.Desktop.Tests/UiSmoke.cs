@@ -148,6 +148,7 @@ internal static class UiSmoke
         panel.LimitChoice.SelectedIndex = 1;
         editor.Apply(false);
         await Layout(window, "rules");
+        await VerifyPresets(window, vm, root, multi, kept);
         var exported = Path.Combine(root, "export.png");
         await vm.ExportAsync(card, 1, exported);
         Require(CardDocument.Open(File.ReadAllBytes(multi)).Texture(1L).SequenceEqual(File.ReadAllBytes(exported)),
@@ -184,6 +185,73 @@ internal static class UiSmoke
         Console.WriteLine("WPF editor passed filters, isolation, overrides, undo, output checks and source-change guard");
     }
 
+    static async Task VerifyPresets(MainWindow window, WorkspaceViewModel vm, string root, string multi, long kept)
+    {
+        var pixels = await TextureViewerModel.LoadAsync(multi, kept, default);
+        var alpha = new byte[688 * 344];
+        var bgra = new byte[alpha.Length * 4];
+        pixels.Alpha.CopyPixels(alpha, 688, 0);
+        pixels.Original.CopyPixels(bgra, 688 * 4, 0);
+        Require(pixels.Original.IsFrozen && pixels.Alpha.IsFrozen && alpha.Contains((byte)0) && alpha.Contains((byte)255)
+            && alpha.Select((a, i) => a == bgra[i * 4 + 3]).All(x => x), "full-size alpha mismatch");
+        try
+        {
+            await TextureViewerModel.LoadAsync(multi, kept, new CancellationToken(true));
+            throw new Exception("viewer ignored cancellation");
+        }
+        catch (OperationCanceledException) { }
+        new TextureViewer(multi, kept).Close();
+        window.SetTheme(true);
+        await Layout(window, "rules-dark");
+        window.PresetsPage.IsSelected = true;
+        var editor = vm.Editor;
+        var card = vm.Selected;
+        var other = vm.Cards.Single(c => c != card);
+        string file = Path.Combine(root, "rules.json");
+        var presets = vm.Presets;
+        presets.Save(file);
+        Require(!File.ReadAllText(file).Contains("multi.png"), "preset leaked source file name");
+        var saved = PresetStore.Read(file, vm.Edges);
+        Require(saved.Rules.Length == 2 && saved.Settings == ProfileSettings.Capture(vm), "preset round trip");
+        var moved = editor.Entries.Select(e => e with { Id = e.Id + 20 }).ToArray();
+        Require(PresetStore.Match(saved, moved).All(m => m.Target == m.Source + 20), "renumbered textures");
+        Require(PresetStore.Match(saved, editor.Entries.Select(e => e with { Signatures = ["other"] }).ToArray())
+            .All(m => m.Target == null), "matching TexID must not suffice");
+        Require(PresetStore.Match(saved, [.. editor.Entries, .. moved]).All(m => m.Target == null), "ambiguous mapping");
+        Require(PresetStore.Match(saved with { Character = !saved.Character }, moved).All(m => m.Target == null),
+            "matched different card types");
+        PresetStore.Save(file, saved with { Settings = saved.Settings with { Quality = 101 } });
+        try { presets.Open(file); throw new Exception("accepted invalid quality"); }
+        catch (InvalidDataException) { }
+        PresetStore.Save(file, saved);
+        vm.Quality = 62;
+        vm.Selected = other;
+        await Until(() => editor.Entries.Count == 4);
+        presets.Open(file);
+        Require(vm.Quality == 62 && other.Rules.Count == 0 && presets.Matches.Count(m => m.Target != null) == 2,
+            "opening must only preview");
+        await Layout(window, "presets-dark");
+        presets.UseSettings = false;
+        presets.Apply();
+        Require(vm.Quality == 62 && other.Rules.Count == 2 && other.Rules[kept].Format == "keep", "rules only");
+        editor.Undo();
+        presets.UseSettings = true;
+        presets.UseRules = false;
+        presets.Apply();
+        Require(other.Rules.Count == 0 && ProfileSettings.Capture(vm) == saved.Settings, "settings only");
+        presets.UseRules = true;
+        window.SetTheme(false);
+        await Layout(window, "presets");
+        presets.Apply();
+        Require(other.Rules.Count == 2 && ProfileSettings.Capture(vm) == saved.Settings, "combined preset");
+        editor.Undo();
+        vm.Selected = card;
+        window.EditorPage.IsSelected = true;
+        await Until(() => editor.Rows.Length == 4);
+        Require(card.Rules.Count == 2, "source rules changed");
+        Console.WriteLine("Viewer alpha, cancellation, themes and cross-card preset checks passed");
+    }
+
     static async Task Verify(string path, string root, string sample)
     {
         var window = new MainWindow([]);
@@ -198,6 +266,35 @@ internal static class UiSmoke
         vm.OutputDirectory = Path.Combine(root, "ui");
         await vm.ImportAsync([path, path]);
         await Layout(window, "queue");
+        if (Chara.IsCharaCard(File.ReadAllBytes(path)))
+        {
+            window.EditorPage.IsSelected = true;
+            var editor = vm.Editor;
+            await Until(() => editor.Entries.Count > 0);
+            Require(editor.HasGroups && editor.Groups.Length >= 9, "missing outfit selector");
+            var selected = editor.Entries.FirstOrDefault(e => e.Groups.Length == 1)?.Groups[0]
+                ?? editor.Entries.SelectMany(e => e.Groups).FirstOrDefault();
+            if (selected != null)
+            {
+                window.Browser.GroupFilter.SelectedItem = selected;
+                Require(editor.Rows.Length > 0 && editor.Rows.All(row => row.Entry.Groups.Contains(selected)), "group filter");
+                if (editor.CanIsolate)
+                {
+                    editor.IsolateGroup();
+                    foreach (var e in editor.Entries)
+                    {
+                        bool exclusive = e.Groups.Length == 1 && e.Groups[0] == selected;
+                        Require(exclusive ? !vm.Selected.Rules.ContainsKey(e.Id)
+                            : vm.Selected.Rules.TryGetValue(e.Id, out var rule) && rule.Format == "keep", "outfit isolation");
+                    }
+                    Console.WriteLine($"Character groups: {editor.Groups.Length - 1}, protected: {vm.Selected.Rules.Count}");
+                    editor.Undo();
+                    Require(vm.Selected.Rules.Count == 0, "undo outfit isolation");
+                }
+            }
+            editor.ClearFilters();
+            window.QueuePage.IsSelected = true;
+        }
         Require(vm.Cards.Count == 1 && window.Queue.SelectedItem == vm.Cards[0], "import and select");
         vm.PreviewCommand.Execute(null);
         Require(vm.IsBusy && !vm.CompressCommand.CanExecute(null), "prevent concurrent operations");

@@ -12,7 +12,7 @@ internal sealed class TextureRow(TextureEntry entry, CardItem card) : Observable
     public TextureEntry Entry { get; } = entry;
     public string Parts => string.Join("、", Entry.Parts);
     public string Size => FormatBytes(Entry.Bytes);
-    public bool Shared => Entry.Parts.Length > 1;
+    public bool Shared => Entry.Parts.Length > 1 || Entry.Groups.Length > 1;
     public bool Custom => card.Rules.ContainsKey(Entry.Id);
     internal TextureOverride Rule => card.Rules.TryGetValue(Entry.Id, out var value)
         ? value : new TextureOverride("auto", 0);
@@ -35,13 +35,13 @@ internal sealed class TextureRow(TextureEntry entry, CardItem card) : Observable
 
 internal sealed class TextureEditorViewModel(WorkspaceViewModel owner) : ObservableModel
 {
-    const string AllParts = "全部部位", AllKinds = "全部类型";
+    const string AllGroups = "全部分组", AllParts = "全部部位", AllKinds = "全部类型";
     readonly SemaphoreSlim loader = new(1, 1);
     CancellationTokenSource? loading;
     CardItem? card;
     TextureRow[] all = [];
     bool active, onlyCustom;
-    string search = "", part = AllParts, kind = AllKinds, message = "";
+    string search = "", group = AllGroups, part = AllParts, kind = AllKinds, message = "";
     int formatIndex, limitIndex;
     TextureRow? current;
 
@@ -50,6 +50,20 @@ internal sealed class TextureEditorViewModel(WorkspaceViewModel owner) : Observa
     {
         get => active;
         set { if (Set(ref active, value)) CardChanged(); }
+    }
+    internal IReadOnlyList<TextureEntry> Entries { get; private set; } = [];
+    public string[] Groups { get; private set; } = [AllGroups];
+    public bool HasGroups => Groups.Length > 1;
+    public string Group
+    {
+        get => group;
+        set
+        {
+            if (value == null || !Groups.Contains(value) || !Set(ref group, value)) return;
+            UpdateParts();
+            Notify(nameof(CanIsolate));
+            Filter();
+        }
     }
     public string[] Parts { get; private set; } = [AllParts];
     public string[] Kinds { get; private set; } = [AllKinds];
@@ -178,20 +192,40 @@ internal sealed class TextureEditorViewModel(WorkspaceViewModel owner) : Observa
     {
         all = items;
         message = status;
-        Parts = [AllParts, .. items.SelectMany(r => r.Entry.Parts).Distinct().Order()];
+        Entries = items.Select(r => r.Entry).ToArray();
+        Notify(nameof(Entries));
+        Groups = Entries.Any(e => e.IsCharacter)
+            ? [AllGroups, .. Enumerable.Range(0, Chara.CoordNames.Length + 1).Select(Chara.GroupName)
+                .Union(Entries.SelectMany(e => e.Groups))]
+            : [AllGroups];
+        Notify(nameof(Groups));
+        Notify(nameof(HasGroups));
         Kinds = [AllKinds, .. items.Select(r => r.Entry.Kind).Distinct().Order()];
-        Notify(nameof(Parts));
         Notify(nameof(Kinds));
         ClearFilters();
     }
 
+    void UpdateParts()
+    {
+        // Chara.KeyName qualifies every part with its owning group. Keep the full list on the row.
+        Parts = [AllParts, .. Entries.SelectMany(e => e.Parts)
+            .Where(name => Group == AllGroups || name.StartsWith(Group + " · ", StringComparison.Ordinal))
+            .Distinct().Order()];
+        if (!Parts.Contains(part)) part = AllParts;
+        Notify(nameof(Parts));
+        Notify(nameof(Part));
+    }
+
     internal void ClearFilters()
     {
+        group = AllGroups;
         part = AllParts;
         kind = AllKinds;
         onlyCustom = false;
         search = "";
-        Notify(nameof(Part));
+        Notify(nameof(Group));
+        Notify(nameof(CanIsolate));
+        UpdateParts();
         Notify(nameof(Kind));
         Notify(nameof(Search));
         Notify(nameof(OnlyCustom));
@@ -204,6 +238,7 @@ internal sealed class TextureEditorViewModel(WorkspaceViewModel owner) : Observa
         string term = Search.Trim();
         bool byId = long.TryParse(term, out long id);
         Rows = all.Where(r =>
+            (Group == AllGroups || r.Entry.Groups.Contains(Group)) &&
             (!OnlyCustom || r.Custom) &&
             (Part == AllParts || r.Entry.Parts.Contains(Part)) &&
             (Kind == AllKinds || r.Entry.Kind == Kind) &&
@@ -239,6 +274,33 @@ internal sealed class TextureEditorViewModel(WorkspaceViewModel owner) : Observa
         {
             if (rule.Format == "auto" && rule.Limit == 0) next.Remove(row.Entry.Id);
             else next[row.Entry.Id] = rule;
+        }
+        Commit(next);
+    }
+
+    public bool CanIsolate => Group != AllGroups && Entries.Any(e => e.Groups.Length == 1 && e.Groups[0] == Group);
+
+    internal void IsolateGroup()
+    {
+        if (!CanIsolate) return;
+        var next = new Dictionary<long, TextureOverride>();
+        foreach (var entry in Entries)
+        {
+            if (entry.Groups.Length != 1 || entry.Groups[0] != Group)
+                next[entry.Id] = new TextureOverride("keep", 0);
+        }
+        Commit(next);
+    }
+
+    internal void ImportRules(IReadOnlyDictionary<long, TextureOverride> replacements)
+    {
+        if (card == null || replacements.Count == 0) return;
+        var next = new Dictionary<long, TextureOverride>(card.Rules);
+        foreach (var entry in Entries)
+        {
+            if (!replacements.TryGetValue(entry.Id, out var rule)) continue;
+            if (rule.Format == "auto" && rule.Limit == 0) next.Remove(entry.Id);
+            else next[entry.Id] = rule;
         }
         Commit(next);
     }

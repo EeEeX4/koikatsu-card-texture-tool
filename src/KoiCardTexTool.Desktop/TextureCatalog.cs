@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -9,7 +10,8 @@ using System.Windows.Media.Imaging;
 namespace KoiCardTexTool.Desktop;
 
 internal sealed record TextureEntry(long Id, string Kind, string Format, string Dimensions,
-    int Bytes, string[] Parts, string Properties, BitmapSource Thumbnail);
+    int Bytes, string[] Parts, string Properties, BitmapSource Thumbnail,
+    string[] Groups, string[] Signatures, bool IsCharacter, string ContentHash);
 
 internal static class TextureCatalog
 {
@@ -62,7 +64,11 @@ internal static class TextureCatalog
         var map = CardDocument.Open(bytes).DictionaryMap;
         if (map == null || map.Keys.Count == 0) return Array.Empty<TextureEntry>();
         token.ThrowIfCancellationRequested();
-        var slots = TexTool.TexKeys(bytes, Chara.IsCharaCard(bytes));
+        bool character = Chara.IsCharaCard(bytes);
+        var bindings = (character
+            ? Chara.Bindings(bytes).Select(b => (b.TexId, Key: b.Key, b.Material, b.Property))
+            : Card.SlotBindings(bytes).Select(b => (b.TexId, Key: b.SlotKey, b.Material, b.Property)))
+            .ToLookup(b => b.TexId);
         token.ThrowIfCancellationRequested();
         var properties = Card.TextureProperties(bytes);
         var entries = new List<TextureEntry>(map.Keys.Count);
@@ -73,14 +79,26 @@ internal static class TextureCatalog
             long id = (long)map.Keys[i];
             var item = (BinRef)map.Vals[i];
             var format = TexTool.Sniff(item);
-            var parts = slots.TryGetValue(id, out var keys) && keys.Count > 0
+            var owners = bindings[id];
+            var keys = owners.Select(b => b.Key).Distinct().Order().ToArray();
+            var parts = keys.Length > 0
                 ? keys.Select(TexTool.KName).Distinct().ToArray()
                 : new[] { "未引用" };
+            var groups = character
+                ? keys.Select(Chara.KeyGroup).Distinct().Select(Chara.GroupName).ToArray()
+                : Array.Empty<string>();
+            // Packed keys include the outfit. Length-prefix material names to avoid delimiter collisions.
+            var signatures = owners.Select(b =>
+            {
+                string material = TexTool.NormMaterial(b.Material);
+                return FormattableString.Invariant($"{b.Key}|{material.Length}:{material}|{b.Property}");
+            }).Distinct().Order(StringComparer.Ordinal).ToArray();
             if (!properties.TryGetValue(id, out var props)) props = new List<string>();
             var thumbnail = Preview(item, format, remaining, token, out string dimensions);
             if (thumbnail != null) remaining -= thumbnail.PixelWidth * thumbnail.PixelHeight * 4;
             entries.Add(new TextureEntry(id, Classes.Short(Classes.Classify(props)),
-                TexTool.FmtName(format), dimensions, item.Len, parts, Card.PropsToString(props), thumbnail));
+                TexTool.FmtName(format), dimensions, item.Len, parts, Card.PropsToString(props), thumbnail,
+                groups, signatures, character, Convert.ToHexString(SHA256.HashData(item.B.AsSpan(item.Off, item.Len)))));
         }
         token.ThrowIfCancellationRequested();
         return entries;

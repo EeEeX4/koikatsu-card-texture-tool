@@ -2,22 +2,27 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="贴图对照" Width="1040" Height="740" MinWidth="800" MinHeight="480"
- WindowStartupLocation="CenterOwner" Background="#FAF9F5" Foreground="#103E3B"
+ WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}"
  FontFamily="Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
  <Window.Resources>
-  <Style TargetType="Button">
-   <Setter Property="Background" Value="#E1F0EA"/>
-   <Setter Property="Foreground" Value="#103E3B"/>
+  <ResourceDictionary>
+  <ResourceDictionary.MergedDictionaries>
+   <ResourceDictionary Source="Palette.xaml"/>
+  </ResourceDictionary.MergedDictionaries>
+  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Background" Value="{DynamicResource TintBrush}"/>
+   <Setter Property="Foreground" Value="{DynamicResource OnTintBrush}"/>
    <Setter Property="BorderThickness" Value="0"/>
    <Setter Property="Padding" Value="12,6"/>
    <Setter Property="Margin" Value="3,0"/>
    <Setter Property="Cursor" Value="Hand"/>
   </Style>
+  </ResourceDictionary>
  </Window.Resources>
  <DockPanel Margin="24,18">
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
    <TextBlock Text="贴图对照" FontWeight="SemiBold" FontSize="23"/>
-   <TextBlock Text="{Binding Summary}" Margin="18,0" VerticalAlignment="Center" Foreground="#14796B"/>
+   <TextBlock Text="{Binding Summary}" Margin="18,0" VerticalAlignment="Center" Foreground="{DynamicResource Accent}"/>
    <TextBlock Text="拖动分割线对照   ·   滚轮同步缩放" HorizontalAlignment="Right" VerticalAlignment="Center"/>
   </DockPanel>
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">

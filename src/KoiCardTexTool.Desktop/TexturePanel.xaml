@@ -30,9 +30,16 @@
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
                     <TextBlock Text="原卡贴图" Style="{StaticResource Heading}" Margin="0,0,16,0"/>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding RuleSummary}" Margin="14,0,0,0"
-                               VerticalAlignment="Center" Foreground="{StaticResource Accent}" FontSize="13"/>
+                               VerticalAlignment="Center" Foreground="{DynamicResource Accent}" FontSize="13"/>
                     <ComboBox x:Name="SourcePicker" ItemsSource="{Binding Workspace.Cards}" SelectedItem="{Binding Workspace.Selected}"
                               ToolTip="{Binding Workspace.Selected.Path}" DisplayMemberPath="Name" Padding="8,6"/>
+                </DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10"
+                           Visibility="{Binding HasGroups, Converter={StaticResource VisibleWhenTrue}}">
+                    <Button Content="仅压缩本组" DockPanel.Dock="Right" Click="Isolate" Padding="10,5"
+                            IsEnabled="{Binding CanIsolate}" ToolTip="只处理本组独有的贴图，跨组共享的贴图原样保留"/>
+                    <TextBlock Text="角色分组" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox x:Name="GroupFilter" ItemsSource="{Binding Groups}" SelectedItem="{Binding Group}" Padding="7,5" Margin="0,0,10,0"/>
                 </DockPanel>
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
@@ -48,9 +55,9 @@
                               ToolTip="按贴图类型筛选" Padding="7,6" Margin="0,0,8,0"/>
                     <Grid Grid.Column="2">
                         <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Padding="8,0"
-                                 VerticalContentAlignment="Center" BorderBrush="#B9CECA" ToolTip="搜索 TexID、材质属性、部位或格式"/>
+                                 VerticalContentAlignment="Center" BorderBrush="{DynamicResource OutlineBrush}" ToolTip="搜索 TexID、材质属性、部位或格式"/>
                         <TextBlock Text="TexID / 属性 / 格式" Margin="9,0,3,0" VerticalAlignment="Center" FontSize="12"
-                                   TextTrimming="CharacterEllipsis" Foreground="#708682" IsHitTestVisible="False">
+                                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" IsHitTestVisible="False">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -71,7 +78,7 @@
                     <TextBlock Text="{Binding Summary}" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Grid>
-                    <DataGrid x:Name="Table" ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}"
+                    <DataGrid x:Name="Table" MouseDoubleClick="ViewRow" ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}"
                               RowHeight="76" CanUserResizeRows="False" EnableRowVirtualization="True">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="缩略图" Width="80">
@@ -80,7 +87,7 @@
                                         <Border Height="57" Width="57" Background="{StaticResource Checker}" CornerRadius="4">
                                             <Grid>
                                                 <TextBlock Text="{Binding Entry.Format}" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                           FontSize="11" Foreground="#596F6C">
+                                                           FontSize="11" Foreground="{DynamicResource Muted}">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -114,7 +121,7 @@
                                         <StackPanel>
                                             <TextBlock Text="{Binding Parts}" ToolTip="{Binding Parts}" Style="{StaticResource Trim}"/>
                                             <TextBlock Text="{Binding Entry.Properties}" ToolTip="{Binding Entry.Properties}" FontSize="12"
-                                                       Style="{StaticResource Trim}" Foreground="{StaticResource Muted}" Margin="0,5,0,0"/>
+                                                       Style="{StaticResource Trim}" Foreground="{DynamicResource Muted}" Margin="0,5,0,0"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -133,11 +140,11 @@
                             <DataGridTextColumn Header="处理规则" Binding="{Binding Label}" Width="117">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Trim}">
-                                        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Custom}" Value="True">
                                                 <Setter Property="FontWeight" Value="SemiBold"/>
-                                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -171,9 +178,10 @@
                 <Button DockPanel.Dock="Bottom" Content="清除本卡全部规则" IsEnabled="{Binding CanReset}" Click="ClearCard" Margin="0,10,0,0"/>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel IsEnabled="{Binding HasCurrent}">
-                        <Border Background="{StaticResource Checker}" Height="128" CornerRadius="6">
+                        <Border Background="{StaticResource Checker}" Height="128" CornerRadius="6" Cursor="Hand"
+                                MouseLeftButtonUp="ViewImage" ToolTip="查看原图 · 滚轮缩放 / 拖动平移 / Alpha 通道">
                             <Grid>
-                                <TextBlock Text="暂无缩略图" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Muted}">
+                                <TextBlock Text="暂无缩略图" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -186,16 +194,19 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                                 <Image Source="{Binding Current.Entry.Thumbnail}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <Border Background="#D9103E3B" CornerRadius="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" Padding="6,3">
+                                    <TextBlock Text="查看大图  ↗" Foreground="White" FontSize="11"/>
+                                </Border>
                             </Grid>
                         </Border>
                         <DockPanel Margin="0,9,0,4">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Current.Entry.Id, StringFormat='TexID {0}'}" Foreground="{StaticResource Muted}"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Current.Entry.Id, StringFormat='TexID {0}'}" Foreground="{DynamicResource Muted}"/>
                             <TextBlock Text="{Binding Current.Entry.Kind}" FontWeight="SemiBold"/>
                         </DockPanel>
-                        <TextBlock Text="{Binding Current.Parts}" ToolTip="{Binding Current.Parts}" Foreground="{StaticResource Muted}"
+                        <TextBlock Text="{Binding Current.Parts}" ToolTip="{Binding Current.Parts}" Foreground="{DynamicResource Muted}"
                                    Style="{StaticResource Trim}" FontSize="12" Margin="0,0,0,8"/>
                         <TextBlock Text="共享贴图会同时影响以上所有部位。" FontSize="12" Margin="0,0,0,6"
-                                   Foreground="#995109" Visibility="{Binding Current.Shared, Converter={StaticResource VisibleWhenTrue}}"/>
+                                   Foreground="{DynamicResource WarningBrush}" Visibility="{Binding Current.Shared, Converter={StaticResource VisibleWhenTrue}}"/>
                         <DockPanel Margin="0,4">
                             <TextBlock Text="处理方式" VerticalAlignment="Center" Width="78"/>
                             <ComboBox x:Name="FormatChoice" ItemsSource="{Binding Formats}" SelectedIndex="{Binding FormatIndex}" Padding="7,6"/>

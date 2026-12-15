@@ -15,6 +15,7 @@ public partial class CompareWindow : Window
     public CompareWindow(string original, string compressed, long? id = null)
     {
         InitializeComponent();
+        DesktopTheme.Apply(this, false);
         DataContext = model;
         model.PropertyChanged += (_, e) =>
         {

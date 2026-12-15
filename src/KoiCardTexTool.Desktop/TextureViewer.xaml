@@ -1,0 +1,66 @@
+<Window x:Class="KoiCardTexTool.Desktop.TextureViewer" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Width="1060" Height="760" MinWidth="610" MinHeight="360" WindowStartupLocation="CenterOwner"
+ FontFamily="Microsoft YaHei UI" FontSize="14" Background="#192A2B" Foreground="#EDF8F5"
+ Loaded="LoadTexture" Closed="CloseViewer" PreviewKeyDown="OnKey">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#EDF8F5"/>
+   <Setter Property="Background" Value="#304647"/>
+   <Setter Property="Margin" Value="3,0"/>
+   <Setter Property="Padding" Value="16,7"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#15786F"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".7"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+   <Style.Triggers>
+    <Trigger Property="Tag" Value="active"><Setter Property="Background" Value="#08786C"/></Trigger>
+   </Style.Triggers>
+  </Style>
+ </Window.Resources>
+ <DockPanel>
+  <DockPanel DockPanel.Dock="Top" Margin="16,12">
+   <StackPanel x:Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="False">
+    <Button x:Name="ColorButton" Content="原图" Tag="active" Click="Channel"/>
+    <Button x:Name="AlphaButton" Content="Alpha" Click="Channel"/>
+    <Button Content="适应窗口" Margin="20,0,3,0" Click="Fit"/>
+    <Button Content="100%" Click="Actual"/>
+   </StackPanel>
+   <TextBlock x:Name="Info" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
+  <DockPanel DockPanel.Dock="Bottom" Margin="18,10">
+   <TextBlock x:Name="Zoom" DockPanel.Dock="Right" Foreground="#70DECD" FontWeight="SemiBold"/>
+   <TextBlock Foreground="#ADC3C1" Text="滚轮缩放    ·    按住左键拖动    ·    Esc 关闭"/>
+  </DockPanel>
+  <Grid Background="#10191B">
+   <Canvas x:Name="Surface" ClipToBounds="True" Background="Transparent" SizeChanged="ResizeView"
+    MouseWheel="Wheel" MouseLeftButtonDown="BeginDrag" MouseMove="Pan" MouseLeftButtonUp="EndDrag">
+    <Border x:Name="Sheet">
+     <Border.Background>
+      <DrawingBrush TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,20,20">
+       <DrawingBrush.Drawing>
+        <DrawingGroup>
+         <GeometryDrawing Brush="#415051" Geometry="M0,0 H20 V20 H0 Z"/>
+         <GeometryDrawing Brush="#536364" Geometry="M0,0 H10 V10 H0 Z M10,10 H20 V20 H10 Z"/>
+        </DrawingGroup>
+       </DrawingBrush.Drawing>
+      </DrawingBrush>
+     </Border.Background>
+     <Image x:Name="Picture" Stretch="Fill"/>
+    </Border>
+   </Canvas>
+   <TextBlock x:Name="Status" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32"
+    TextWrapping="Wrap" Text="正在读取原卡贴图…"/>
+  </Grid>
+ </DockPanel>
+</Window>

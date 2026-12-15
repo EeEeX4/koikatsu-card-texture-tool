@@ -17,8 +17,11 @@ public partial class MainWindow : Window
     public MainWindow(string[] paths)
     {
         InitializeComponent();
+        SetTheme(LoadTheme());
         DataContext = model;
         Closed += (_, _) => model.Editor.Active = false;
+        MinWidth = Math.Min(MinWidth, SystemParameters.WorkArea.Width);
+        MinHeight = Math.Min(MinHeight, SystemParameters.WorkArea.Height);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         model.PropertyChanged += (_, e) =>
@@ -27,6 +30,40 @@ public partial class MainWindow : Window
                 Dispatcher.InvokeAsync(Close);
         };
         if (paths.Length > 0) Loaded += async (_, _) => await model.ImportAsync(paths);
+    }
+
+    bool dark;
+    static readonly string ThemePreference = Path.Combine(Environment.GetFolderPath(
+        Environment.SpecialFolder.LocalApplicationData), "KoiCardTexTool", "desktop-theme.txt");
+
+    static bool LoadTheme()
+    {
+        try { return File.Exists(ThemePreference) && File.ReadAllText(ThemePreference).Trim() == "dark"; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    internal void SetTheme(bool enabled)
+    {
+        dark = enabled;
+        DesktopTheme.Apply(this, dark);
+        ThemeSwitch.Content = dark ? "浅色模式" : "深色模式";
+        foreach (Window window in OwnedWindows)
+            if (window is CompareWindow) DesktopTheme.Apply(window, dark);
+    }
+
+    void SwitchTheme(object sender, RoutedEventArgs e)
+    {
+        SetTheme(!dark);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ThemePreference));
+            File.WriteAllText(ThemePreference, dark ? "dark" : "light");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "主题已切换，但没有保存偏好。\n" + error.Message, "主题设置");
+        }
     }
 
     static OpenFileDialog Picker(string title) => new()
@@ -72,7 +109,7 @@ public partial class MainWindow : Window
     void Details(object sender, RoutedEventArgs e) => DetailsPage.IsSelected = true;
     void ChangePage(object sender, SelectionChangedEventArgs e)
     {
-        if (e.OriginalSource == Pages) model.Editor.Active = EditorPage?.IsSelected == true;
+        if (e.OriginalSource == Pages) model.Editor.Active = EditorPage?.IsSelected == true || PresetsPage?.IsSelected == true;
     }
 
     void Manage(object sender, RoutedEventArgs e) => EditorPage.IsSelected = true;
@@ -107,7 +144,12 @@ public partial class MainWindow : Window
             CompareSelected(sender, e);
     }
 
-    void Compare(string left, string right, long? id = null) => new CompareWindow(left, right, id) { Owner = this }.Show();
+    void Compare(string left, string right, long? id = null)
+    {
+        var window = new CompareWindow(left, right, id) { Owner = this };
+        DesktopTheme.Apply(window, dark);
+        window.Show();
+    }
 
     void Reveal(object sender, RoutedEventArgs e)
     {
