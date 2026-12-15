@@ -125,7 +125,7 @@ namespace KoiCardTexTool
                         sharpen = v.GetString();
                     if (root.TryGetProperty("plan", out v) && v.ValueKind == System.Text.Json.JsonValueKind.Object)
                         foreach (var p in v.EnumerateObject())
-                            plan[p.Name] = TexTool.ReadRule(p.Value);
+                            plan[p.Name] = PresetCodec.ReadRule(p.Value);
                     return plan.Count > 0;
                 }
             }

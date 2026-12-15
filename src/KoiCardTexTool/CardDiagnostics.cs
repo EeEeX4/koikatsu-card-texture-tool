@@ -36,7 +36,7 @@ namespace KoiCardTexTool
 
                 int count = dictionary.Keys.Count;
                 VerifyBindings(bytes, doc);
-                if (!TexTool.VerifyTextures(dictionary, null, cancel, out string detail))
+                if (!TextureVerifier.Verify(dictionary, null, cancel, out string detail))
                     throw new InvalidDataException(detail);
                 if (doc.StaleLengthField is not int offset)
                 {

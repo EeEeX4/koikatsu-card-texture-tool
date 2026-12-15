@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 
 namespace KoiCardTexTool
@@ -16,6 +17,22 @@ namespace KoiCardTexTool
             foreach (var output in outputs)
                 if (!paths.Add(Path.GetFullPath(output)))
                     throw new IOException("输出路径与输入卡或其他输出冲突：" + output);
+        }
+
+        // Trial and published cards use the same plan and decode checks. Only a real
+        // write validates the staged file and publishes it through CardOutput.
+        internal static void FinishRepack(CardDocument document, TexJob[] jobs, RepackResult res,
+            string dst, bool preview, Func<bool> cancel)
+        {
+            var swPack = Stopwatch.StartNew();
+            if (cancel?.Invoke() == true) throw new OperationCanceledException();
+            var output = document.Plan(jobs, out int payloadSize);
+            if (!TextureVerifier.Verify(document.DictionaryMap, jobs, cancel, out res.Verification))
+                throw new InvalidDataException(res.Verification);
+            if (!preview) Write(dst, output, cancel, file => document.CheckOutput(file, jobs, payloadSize));
+            res.TPack += swPack.Elapsed.TotalMilliseconds;
+            res.PayloadAfter = payloadSize;
+            res.CardAfter = output.Length;
         }
 
         internal static void Write(string path, byte[] data, Func<bool> cancel = null) =>

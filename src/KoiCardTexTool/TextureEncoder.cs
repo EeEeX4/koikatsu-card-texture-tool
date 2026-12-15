@@ -10,7 +10,7 @@ namespace KoiCardTexTool
     public static partial class TexTool
     {
         // No UI state, file I/O or worker management. Input decisions are independent per texture.
-        sealed class TextureEncoder(ProcessingOptions options, string mode, int maxSize, int maskSize,
+        internal sealed class TextureEncoder(ProcessingOptions options, string mode, int maxSize, int maskSize,
             int quality, int rowWorkers, Dictionary<object, List<int>> texSlots,
             Dictionary<object, List<string>> texShaders, RetrySources sources, PreviewCache cache = null)
         {

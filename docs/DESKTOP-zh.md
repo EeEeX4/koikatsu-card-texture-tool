@@ -110,3 +110,12 @@ pwsh -File tools/build-desktop.ps1 -Lite
 不带参数的测试会生成一张临时测试卡。传入卡片时只操作临时副本。测试覆盖三档试算与写出一致性、校验、取消、同名保护、封面识别、封面分页与放大、四语言切换、隐藏勾选项、失败重试、取消后切换语言并重试、逐贴图进度、混合队列、长度修复、批量导出、副本移除、WPF 深浅主题离屏布局、预设跨卡匹配、透明通道、贴图对照、旧格式预设和队列恢复。打包脚本输出到 dist，重复构建可使用 `-OutRoot` 指定新的输出目录。
 
 WPF 的 WorkspaceViewModel 管理队列与异步命令，CardItem 记录卡片类型和任务状态，BatchReport 统计当次结果和可重试的卡片，CompareViewModel 管理对照图。切换语言时，筛选、修复和重试仍按同一套状态判断。EngineService 将参数传给现有压缩核心。KoiCardTexTool.Core 是独立的 .NET 10 图像处理类库。桌面程序提供唯一的 WPF 界面和命令行入口，两种操作方式共用同一个核心。
+
+### 压缩核心的调用顺序
+
+1. 外部调用仍使用 `TexTool.Repack`。桌面端和命令行将每次任务的参数保存到 `ProcessingOptions`。三档试算通过 `CompareSizes` 共享同一张卡片的输入字节和预览缓存。
+2. `CardReader` 负责文件读取。单次压缩由 `RepackPipeline` 调用 `CardDocument` 解析卡片。`PresetIo` 读取 JSON 或 PNG 中的预设，`PresetCodec` 解析和保存规则，`PresetMatcher` 判断卡片类型、同款匹配度和通用规则是否适用。
+3. `TextureRules` 确定每张贴图的规则，`TextureScheduler` 调度并发编码。均衡档仍由 `TextureBudget` 分配预算。`RepackDiagnostics` 按原字典顺序汇总明细。
+4. `CardOutput.FinishRepack` 生成写出计划并调用 `TextureVerifier` 校验贴图。试算到此为止。正式压缩还会写入临时文件，复核字节和卡片结构，再发布目标文件。
+
+`TexTool.*.cs` 保留原有公开入口和嵌套类型。调整这些模块时，可运行 `dotnet test tests/KoiCardTexTool.Tests`。兼容性测试使用合成卡片，覆盖读卡缓存、两种预设载体、类型冲突、独占保护、不同并发设置和试算一致性。

@@ -73,7 +73,7 @@ namespace KoiCardTexTool
         {
             cacheHits = 0;
             cancel.ThrowIfCancellationRequested();
-            byte[] bytes = ReadAll(src);
+            byte[] bytes = CardReader.ReadAll(src);
             var cache = new PreviewCache();
             var results = new RepackResult[3];
             for (int i = 0; i < results.Length; i++)
@@ -83,9 +83,9 @@ namespace KoiCardTexTool
                 cancel.ThrowIfCancellationRequested();
                 var options = settings.WithMode((AdaptiveMode)(i + 1));
                 int pass = i;
-                var result = RepackCore(options, src, null, plan, 1024, "auto", quality, 1024, null, null,
+                var result = new RepackPipeline(options, src, null, plan, 1024, "auto", quality, 1024, null, null,
                     null, groups, _ => { }, progress == null ? null : (done, total) => progress(pass, done, total),
-                    () => cancel.IsCancellationRequested, true, bytes, cache);
+                    () => cancel.IsCancellationRequested, true).Run(bytes, cache);
                 cancel.ThrowIfCancellationRequested();
                 if (result.Rc != 0) throw new InvalidDataException(result.Reason);
                 results[i] = result;
