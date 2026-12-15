@@ -20,7 +20,9 @@ if ($LASTEXITCODE -ne 0) { throw '桌面版构建失败' }
 Copy-Item -LiteralPath "$repo/LICENSE","$repo/NOTICE" -Destination $destination
 Copy-Item -LiteralPath "$repo/docs/DESKTOP-zh.md" -Destination "$destination/README.md"
 $docs = New-Item -ItemType Directory -Path "$destination/docs" -Force
-Copy-Item -Path "$repo/docs/MANUAL-*.md" -Destination $docs.FullName
+if (Get-ChildItem -LiteralPath $destination -Recurse -File | Where-Object {
+    $_.Name -match '^(System\.Windows\.Forms.*|WindowsFormsIntegration|KoiCardTexTool\.Compatibility)\.dll$'
+}) { throw 'Unexpected desktop UI dependency' }
 if (-not $Lite) {
     $sdkRoot = Split-Path -Parent (Get-Command $DotNet).Source
     foreach ($notice in 'LICENSE.txt','ThirdPartyNotices.txt') {

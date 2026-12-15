@@ -24,7 +24,7 @@ public partial class PresetPanel : UserControl
 
     void LoadFile(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "选择 WPF 压缩预设", Filter = Filter, CheckFileExists = true };
+        var dialog = new OpenFileDialog { Title = "选择压缩预设", Filter = "压缩预设 (*.json;*.png)|*.json;*.png", CheckFileExists = true };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             Run(() => Model.Open(dialog.FileName));
     }

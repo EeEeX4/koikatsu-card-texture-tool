@@ -3,10 +3,9 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/KoiCardTexTool.Desktop/KoiCardTexTool.Desktop.csproj" />
-    <ProjectReference Include="../../src/KoiCardTexTool.Compatibility/KoiCardTexTool.Compatibility.csproj" />
+    <ProjectReference Include="../../src/KoiCardTexTool/KoiCardTexTool.csproj" />
   </ItemGroup>
 </Project>

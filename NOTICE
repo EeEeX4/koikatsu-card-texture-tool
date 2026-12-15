@@ -1,9 +1,9 @@
 Third-party notices
 ===================
 
-This project is licensed under the MIT License (see LICENSE). It contains no
-third-party binaries; the only native calls are to Windows system DLLs
-(user32 / dwmapi / uxtheme / kernel32).
+This project is licensed under the MIT License (see LICENSE). The .NET 10 builds use
+Microsoft System.Drawing.Common for image processing. Self-contained packages
+include the .NET runtime and its license and notices.
 
 Algorithmic references
 ----------------------

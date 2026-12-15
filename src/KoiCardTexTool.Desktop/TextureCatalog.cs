@@ -11,7 +11,7 @@ namespace KoiCardTexTool.Desktop;
 
 internal sealed record TextureEntry(long Id, string Kind, string Format, string Dimensions,
     int Bytes, string[] Parts, string Properties, BitmapSource Thumbnail,
-    string[] Groups, string[] Signatures, bool IsCharacter, string ContentHash);
+    string[] Groups, string[] Signatures, bool IsCharacter, string ContentHash, int[] SlotKeys, string ClassKey, string[] ImportSignatures);
 
 internal static class TextureCatalog
 {
@@ -94,11 +94,20 @@ internal static class TextureCatalog
                 return FormattableString.Invariant($"{b.Key}|{material.Length}:{material}|{b.Property}");
             }).Distinct().Order(StringComparer.Ordinal).ToArray();
             if (!properties.TryGetValue(id, out var props)) props = new List<string>();
+            var importSignatures = owners.SelectMany(b =>
+            {
+                if (!character) return new[] { TexTool.BindingSig(b.Key, b.Material, b.Property) };
+                string full = $"{Chara.KeyName(b.Key)}|{TexTool.NormMaterial(b.Material)}|{b.Property}";
+                return Card.SlotObjType(Chara.KeySlot(b.Key)) >= 3
+                    ? new[] { full, TexTool.BindingSig(Chara.KeySlot(b.Key), b.Material, b.Property) }
+                    : new[] { full };
+            }).Distinct().ToArray();
             var thumbnail = Preview(item, format, remaining, token, out string dimensions);
             if (thumbnail != null) remaining -= thumbnail.PixelWidth * thumbnail.PixelHeight * 4;
             entries.Add(new TextureEntry(id, Classes.Short(Classes.Classify(props)),
                 TexTool.FmtName(format), dimensions, item.Len, parts, Card.PropsToString(props), thumbnail,
-                groups, signatures, character, Convert.ToHexString(SHA256.HashData(item.B.AsSpan(item.Off, item.Len)))));
+                groups, signatures, character, Convert.ToHexString(SHA256.HashData(item.B.AsSpan(item.Off, item.Len))),
+                keys, Classes.Classify(props), importSignatures));
         }
         token.ThrowIfCancellationRequested();
         return entries;

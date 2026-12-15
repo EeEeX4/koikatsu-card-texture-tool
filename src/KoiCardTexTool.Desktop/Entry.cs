@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Windows;
 
 namespace KoiCardTexTool.Desktop;
@@ -8,12 +10,14 @@ internal static class Entry
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length > 0)
+        if (args.Length > 0 && CommandLine.IsCommand(args[0])) return CommandLine.Run(args);
+        if (args.Length > 0 && (args[0].StartsWith("-", StringComparison.Ordinal) ||
+            !args.Any(path => File.Exists(path) || Directory.Exists(path))))
         {
-            if (args[0].Equals("--classic", StringComparison.OrdinalIgnoreCase))
-                return Program.Main(args[1..]);
-            if (Program.IsCommand(args[0])) return Program.Main(args);
+            CommandLine.Run(["help"]);
+            return 1;
         }
-        return new Application().Run(new MainWindow(args));
+        return new Application().Run(new MainWindow(args, Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KoiCardTexTool", "workspace.json")));
     }
 }

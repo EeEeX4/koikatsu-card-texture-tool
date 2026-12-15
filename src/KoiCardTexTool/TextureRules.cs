@@ -55,8 +55,8 @@ namespace KoiCardTexTool
                 if (off.Count > 0)
                 {
                     excluded = true;
-                    lg(L.F("  [组过滤] TexID {0}: 属于未选中的 {1} —— 原样保留", key, string.Join("、", off.ToArray())));
-                    j.Skipped.Add(L.F("TexID {0} ({1}, {2}): 属于未选中的组", key, FmtName(fmt), Human(v.Len)));
+                    lg(string.Format("  [组过滤] TexID {0}: 属于未选中的 {1} —— 原样保留", key, string.Join("、", off.ToArray())));
+                    j.Skipped.Add(string.Format("TexID {0} ({1}, {2}): 属于未选中的组", key, FmtName(fmt), Human(v.Len)));
                 }
             }
 
@@ -78,7 +78,7 @@ namespace KoiCardTexTool
                     keep = false;
                     rule = merged;                      // 覆盖类型表来的规则
                     if (owners != null && owners.Count > 1)
-                        lg(L.F("  [共用] TexID {0}: {1} 张部位共享 → 按 {2}{3} 处理",
+                        lg(string.Format("  [共用] TexID {0}: {1} 张部位共享 → 按 {2}{3} 处理",
                             key, owners.Count, merged.Format,
                             merged.Size > 0 ? "/" + merged.Size : ""));
                 }
@@ -87,7 +87,7 @@ namespace KoiCardTexTool
                     keep = true;
                     string ownerTxt = owners == null || owners.Count == 0
                         ? "没有任何部位引用" : string.Join(" + ", OwnerNames(owners).ToArray());
-                    lg(L.F("  [保留] TexID {0}: {1} —— {2}", key, ownerTxt, why));
+                    lg(string.Format("  [保留] TexID {0}: {1} —— {2}", key, ownerTxt, why));
                     j.Skipped.Add(string.Format("TexID {0} ({1}, {2}): {3}", key, FmtName(fmt),
                         Human(v.Len), why));
                 }
@@ -108,7 +108,7 @@ namespace KoiCardTexTool
                     keep = best.Format == "keep";
                     j.PresetMatched++;
                     if (j.UsedTex != null) j.UsedTex.Add(key.ToString());
-                    lg(L.F("  [预设] TexID {0}: 单张指定 {1}{2}", key, best.Format,
+                    lg(string.Format("  [预设] TexID {0}: 单张指定 {1}{2}", key, best.Format,
                         best.Size > 0 ? "/" + best.Size : "/不缩放"));
                 }
             }

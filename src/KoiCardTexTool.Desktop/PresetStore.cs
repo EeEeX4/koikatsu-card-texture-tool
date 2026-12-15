@@ -18,6 +18,9 @@ internal sealed record ProfileSettings(int Mode, int FixedEdge, int Quality, boo
         (Mode == 0 ? $"{FixedEdge} px" : LimitEnabled ? $"自动 ≤ {Limit} px" : "逐图自动") +
         $"   ·   JPEG {Quality}" + (Mode != 0 && Own ? "   ·   独占保护" : "");
 
+    internal bool Valid(int[] edges) => Mode is >= 0 and <= 3 && Quality is >= 1 and <= 100 &&
+        edges.Contains(FixedEdge) && edges.Contains(Limit);
+
     internal void Apply(WorkspaceViewModel vm)
     {
         vm.Mode = Mode;
@@ -30,8 +33,14 @@ internal sealed record ProfileSettings(int Mode, int FixedEdge, int Quality, boo
 }
 
 internal sealed record SavedRule(long Id, string BindingHash, string ContentHash, bool Unique, string Format, int Limit);
-internal sealed record RulePreset(string Schema, ProfileSettings Settings, bool Character, SavedRule[] Rules);
-internal sealed record PresetMatch(long Source, long? Target, string Description, string Part, string Status, TextureOverride Rule);
+internal sealed record RulePreset(string Schema, ProfileSettings Settings, bool Character, SavedRule[] Rules)
+{
+    [JsonIgnore] internal PresetImport Import { get; init; }
+}
+internal sealed record PresetMatch(long Source, long? Target, string Description, string Part, string Status, TextureOverride Rule)
+{
+    public string Label { get; init; } = Source.ToString();
+}
 
 internal static class PresetStore
 {
@@ -87,15 +96,21 @@ internal static class PresetStore
 
     internal static RulePreset Read(string path, int[] edges)
     {
-        string data = File.ReadAllText(path);
-        using var doc = JsonDocument.Parse(data);
+        if (new FileInfo(path).Length > 32 * 1024 * 1024) throw new InvalidDataException("预设过大，请选择 JSON 或带预设的 PNG。");
+        string data = PresetIo.ReadJson(path) ?? throw new InvalidDataException("无法读取预设。");
+        if (!data.TrimStart().StartsWith('{')) throw new InvalidDataException("文件中没有工具可识别的预设。");
+        using var doc = JsonDocument.Parse(data, new JsonDocumentOptions { AllowDuplicateProperties = false });
+        var root = doc.RootElement;
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("tool", out var tool) &&
+            tool.GetString() == "KoiCardTexTool" && root.TryGetProperty("version", out var oldVersion) &&
+            oldVersion.GetInt32() is 1 or 2)
+            return new RulePreset("import", null, false, []) { Import = new PresetImport(data, root, edges) };
         if (doc.RootElement.ValueKind != JsonValueKind.Object ||
             !doc.RootElement.TryGetProperty("schema", out var version) || version.ValueKind != JsonValueKind.String || version.GetString() != Schema)
-            throw new InvalidDataException("请选择 WPF 2.0 保存的 JSON 预设。经典版的预设请在经典界面中加载。");
+            throw new InvalidDataException("请选择工具保存的 JSON 或内嵌预设的 PNG 文件。");
         var file = JsonSerializer.Deserialize<RulePreset>(data, Json);
         static bool ValidHash(string value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
-        if (file?.Settings is not { } s || s.Mode is < 0 or > 3 || s.Quality is < 1 or > 100 ||
-            !edges.Contains(s.FixedEdge) || !edges.Contains(s.Limit) || file.Rules == null ||
+        if (file?.Settings is not { } s || !s.Valid(edges) || file.Rules == null ||
             file.Rules.Any(r => r == null || r.Format is not ("keep" or "png" or "auto") ||
                 r.Limit != 0 && !edges.Contains(r.Limit) || !ValidHash(r.ContentHash) ||
                 r.BindingHash != "" && !ValidHash(r.BindingHash)) ||
@@ -106,6 +121,7 @@ internal static class PresetStore
 
     internal static PresetMatch[] Match(RulePreset preset, IReadOnlyList<TextureEntry> entries)
     {
+        if (preset.Import != null) return preset.Import.Match(entries);
         var groups = entries.Where(e => e.IsCharacter == preset.Character).ToLookup(e => Fingerprint(e.Signatures));
         var matches = new List<PresetMatch>();
         foreach (var rule in preset.Rules)
@@ -126,6 +142,11 @@ internal static class PresetStore
             matches.Add(new(rule.Id, target?.Id, action, target == null ? "—" : string.Join("、", target.Parts),
                 status, new TextureOverride(rule.Format, rule.Limit)));
         }
+        return ResolveConflicts(matches);
+    }
+
+    internal static PresetMatch[] ResolveConflicts(List<PresetMatch> matches)
+    {
         // Never silently resolve a many-to-one mapping by iteration order.
         var conflicts = matches.Where(m => m.Target != null).GroupBy(m => m.Target.Value)
             .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();

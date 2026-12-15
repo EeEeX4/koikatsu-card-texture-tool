@@ -30,7 +30,8 @@ internal sealed class PresetViewModel : ObservableModel
     public WorkspaceViewModel Workspace => workspace;
     public string CurrentSettings => ProfileSettings.Capture(workspace).Summary;
     public string FileName => preset == null ? "尚未打开预设" : fileName;
-    public string Settings => preset?.Settings.Summary ?? "可先保存当前设置，也可以打开已保存的 JSON 文件。";
+    public bool HasSettings => preset != null && (preset.Import?.HasSettings ?? true);
+    public string Settings => preset?.Import?.Summary ?? preset?.Settings?.Summary ?? "可先保存当前设置，也可以打开 JSON 或 PNG 预设。";
     public string Message { get => message; internal set => Set(ref message, value); }
     public bool IncludeRules { get => includeRules; set => Set(ref includeRules, value); }
     public bool UseSettings
@@ -73,8 +74,9 @@ internal sealed class PresetViewModel : ObservableModel
         fileName = Path.GetFileName(path);
         Notify(nameof(FileName));
         Notify(nameof(Settings));
-        UseSettings = true;
-        UseRules = file.Rules.Length > 0;
+        Notify(nameof(HasSettings));
+        UseSettings = HasSettings;
+        UseRules = file.Import?.HasRules ?? file.Rules.Length > 0;
         Refresh();
     }
 
@@ -95,7 +97,11 @@ internal sealed class PresetViewModel : ObservableModel
         var changes = Matches.Where(m => UseRules && m.Target.HasValue)
             .ToDictionary(m => m.Target.Value, m => m.Rule);
         if (changes.Count > 0) workspace.Selected.CheckSource();
-        if (UseSettings) preset.Settings.Apply(workspace);
+        if (UseSettings)
+        {
+            if (preset.Import != null) preset.Import.Apply(workspace);
+            else preset.Settings.Apply(workspace);
+        }
         if (changes.Count > 0) workspace.Editor.ImportRules(changes);
         Message = (UseSettings ? "已应用全局设置。" : "") +
             (UseRules && HasRules ? $"已匹配 {changes.Count} 条，跳过 {Matches.Length - changes.Count} 条。" : "") +

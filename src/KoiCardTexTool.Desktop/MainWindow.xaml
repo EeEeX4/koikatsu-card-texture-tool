@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:local="clr-namespace:KoiCardTexTool.Desktop"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="KoiCardTexTool  ·  贴图压缩工具 2.0 预览版 5"
+        Title="KoiCardTexTool  ·  贴图压缩工具 2.0 预览版 6"
         Width="1180" Height="804" MinWidth="950" MinHeight="630"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         FontFamily="Microsoft YaHei UI" FontSize="14" Foreground="{DynamicResource TextBrush}" Background="{DynamicResource CanvasBrush}"
@@ -26,7 +26,7 @@
                     <TextBlock Margin="14,0,12,0" Text="KoiCardTexTool" FontFamily="Segoe UI" FontSize="22"
                                FontWeight="SemiBold" VerticalAlignment="Center" Foreground="White"/>
                     <Border Background="#2A5753" CornerRadius="5" Padding="8,4" VerticalAlignment="Center">
-                        <TextBlock Text="2.0  PREVIEW 5" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="#B5F6E4"/>
+                        <TextBlock Text="2.0  PREVIEW 6" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="#B5F6E4"/>
                     </Border>
                 </StackPanel>
             </DockPanel>
@@ -39,6 +39,14 @@
                     <Button Content="取消" Command="{Binding CancelCommand}" Padding="14,4"/>
                 </StackPanel>
                 <TextBlock VerticalAlignment="Center" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Top" Margin="24,12,24,0" Background="{DynamicResource TintBrush}" Padding="18,8" CornerRadius="8"
+                Visibility="{Binding HasPending, Converter={StaticResource VisibleWhenTrue}}">
+            <DockPanel Style="{StaticResource Unlocked}">
+                <Button Content="忽略" Click="DiscardPending" DockPanel.Dock="Right" Style="{StaticResource Link}"/>
+                <Button Content="恢复队列" Click="Recover" DockPanel.Dock="Right" Style="{StaticResource Primary}" Padding="12,5"/>
+                <TextBlock Text="{Binding PendingLabel}" Foreground="{DynamicResource OnTintBrush}" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
         <TabControl x:Name="Pages" SelectedIndex="0" SelectionChanged="ChangePage" Margin="24,20">
@@ -284,46 +292,69 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel MaxWidth="930" Style="{StaticResource Unlocked}">
                             <TextBlock Text="工具箱" Style="{StaticResource Heading}" Margin="6,12,0,12"/>
-                            <TextBlock Text="先在首页添加卡片，再选择要使用的工具。画质对照可直接打开两个文件。" Style="{StaticResource Hint}" Margin="6,0,0,20"/>
+                            <TextBlock Text="贴图管理和检查使用首页队列。画质对照可以直接选择两个文件。" Style="{StaticResource Hint}" Margin="6,0,0,20"/>
                             <UniformGrid Columns="3">
                                 <Button Click="Manage" Margin="6" Padding="12,22" >
-                                    <StackPanel Width="222">
+                                    <StackPanel Width="222" MinHeight="134">
+                                        <Border Background="{DynamicResource TintBrush}" Width="42" Height="42" CornerRadius="10" HorizontalAlignment="Left" Margin="0,0,0,14">
+                                            <Path Data="M3,4 H21 V20 H3 Z M3,16 L9,10 14,15 17,12 21,16 M16,8 A1,1 0 1 1 14,8 A1,1 0 1 1 16,8" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
+                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Border>
                                         <TextBlock Text="贴图管理" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                                         <TextBlock Text="编辑规则、批量导出贴图，从副本中移除贴图。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="Details" Margin="6" Padding="12,22" >
-                                    <StackPanel Width="222">
+                                    <StackPanel Width="222" MinHeight="134">
+                                        <Border Background="{DynamicResource TintBrush}" Width="42" Height="42" CornerRadius="10" HorizontalAlignment="Left" Margin="0,0,0,14">
+                                            <Path Data="M5,2 H15 L20,7 V22 H5 Z M14,2 V8 H20 M9,12 H16 M9,16 H16" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
+                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Border>
                                         <TextBlock Text="压缩明细" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                                         <TextBlock Text="查看上次压缩的每张贴图和调整原因。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="CompareFiles" Margin="6" Padding="12,22" >
-                                    <StackPanel Width="222">
+                                    <StackPanel Width="222" MinHeight="134">
+                                        <Border Background="{DynamicResource TintBrush}" Width="42" Height="42" CornerRadius="10" HorizontalAlignment="Left" Margin="0,0,0,14">
+                                            <Path Data="M9,4 H3 V20 H9 M15,4 H21 V20 H15 M12,1 V23 M3,16 L7,12 9,14 M15,14 L17,12 21,16" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
+                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Border>
                                         <TextBlock Text="画质对照" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                                         <TextBlock Text="手动选择两张卡，比较颜色、透明度和差异。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="Profiles" Margin="6" Padding="12,22" >
-                                    <StackPanel Width="222">
+                                    <StackPanel Width="222" MinHeight="134">
+                                        <Border Background="{DynamicResource TintBrush}" Width="42" Height="42" CornerRadius="10" HorizontalAlignment="Left" Margin="0,0,0,14">
+                                            <Path Data="M4,3 H20 V19 H16 M7,6 H17 V22 L12,18 7,22 Z M10,11 H14" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
+                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Border>
                                         <TextBlock Text="压缩预设" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                                         <TextBlock Text="保存当前设置，或为其他卡片复用规则。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="CheckAll" Margin="6" Padding="12,22" IsEnabled="{Binding HasCards}">
-                                    <StackPanel Width="222">
+                                    <StackPanel Width="222" MinHeight="134">
+                                        <Border Background="{DynamicResource TintBrush}" Width="42" Height="42" CornerRadius="10" HorizontalAlignment="Left" Margin="0,0,0,14">
+                                            <Path Data="M12,2 L21,6 V12 Q21,18 12,22 Q3,18 3,12 V6 Z M8,12 L11,15 16,9" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
+                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Border>
                                         <TextBlock Text="检查与修复" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                                         <TextBlock Text="检查结构、引用和贴图，可另存长度修复副本。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Click="OpenClassic" Margin="6" Padding="12,22" >
-                                    <StackPanel Width="222">
-                                        <TextBlock Text="经典界面  ↗" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                                        <TextBlock Text="打开旧版窗口，使用修复、批量提取和旧版预设。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
+                                <Button Click="Settings" Margin="6" Padding="12,22">
+                                    <StackPanel Width="222" MinHeight="134">
+                                        <Border Background="{DynamicResource TintBrush}" Width="42" Height="42" CornerRadius="10" HorizontalAlignment="Left" Margin="0,0,0,14">
+                                            <Path Data="M2,5 H6 M10,5 H22 M2,12 H14 M18,12 H22 M2,19 H6 M10,19 H22 M6,3 H10 V7 H6 Z M14,10 H18 V14 H14 Z M6,17 H10 V21 H6 Z" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
+                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Border>
+                                        <TextBlock Text="高级设置" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                        <TextBlock Text="调整压缩参数、输出位置和工作区偏好。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                             </UniformGrid>
-                            <Button Click="Settings" Content="高级设置  ›" Margin="6,16,6,0" HorizontalAlignment="Left"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
@@ -363,6 +394,10 @@
                                 <Slider Minimum="1" Maximum="100" Margin="0,10" IsSnapToTickEnabled="True" TickFrequency="1" Value="{Binding Quality}"/>
                                 <TextBlock Text="数值越高，JPEG 贴图通常越清晰，体积也越大。透明贴图会自动保留透明度。" Style="{StaticResource Hint}"/>
                                 <Separator Margin="0,20" Background="{DynamicResource OutlineBrush}"/>
+                                <TextBlock Text="工作区偏好" Style="{StaticResource Heading}" Margin="0,0,0,14"/>
+                                <CheckBox Content="记住压缩参数和保存位置" IsChecked="{Binding RememberSettings}" Margin="0,0,0,12"/>
+                                <CheckBox Content="下次启动时提示恢复未完成的卡片" IsChecked="{Binding RememberQueue}"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,14" Text="开启后，仅在本机记录原卡路径、大小、修改时间和单图规则。恢复时跳过已变更的文件，不会自动压缩。"/>
                                 <CheckBox Content="添加文件夹时包含子文件夹" IsChecked="{Binding Recursive}"/>
                                 <DockPanel Margin="0,16,0,0">
                                     <Button Content="更改位置" DockPanel.Dock="Right" Click="ChooseOutput"/>
@@ -460,9 +495,6 @@
                             <TextBlock Text="批量导出、移除和修复" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
                                        Text="在贴图管理中按住 Ctrl 或 Shift 多选，也可全选筛选结果。导出会创建新文件夹。移除只作用于另存的副本。工具箱中的检查与修复会检查整个队列，仅对符合条件的服装卡提供长度修复副本。"/>
-                            <TextBlock Text="继续使用经典功能" Style="{StaticResource Heading}"/>
-                            <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="通过工具箱中的经典界面打开所选原卡，使用旧版预设、批量提取、删除、修复以及多语言界面。两个窗口独立运行，参数与队列不会同步。原有命令行仍可使用，参数 --classic 可直接启动经典界面。"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>

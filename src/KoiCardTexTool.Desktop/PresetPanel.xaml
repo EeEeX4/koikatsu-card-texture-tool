@@ -22,7 +22,7 @@
                     <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,10" LineHeight="22"
                                Text="同类卡片按分组、部位、材质和属性匹配。缺少材质信息时还要核对原始贴图内容。编号相同不会直接套用。"/>
                     <TextBlock Style="{StaticResource Hint}" LineHeight="22"
-                               Text="无法匹配或有冲突的规则会跳过。经典版预设请继续在经典界面中使用。"/>
+                               Text="无法匹配或有冲突的规则会跳过。可导入旧 JSON 和 PNG 预设，核对后再应用。"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
@@ -43,7 +43,7 @@
                     <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" IsEnabled="{Binding CanApply}"
                             Click="ApplyPreset" Content="应用所选设置" Padding="12,9"/>
                     <StackPanel VerticalAlignment="Center">
-                        <CheckBox Content="全局设置应用于整个队列" IsChecked="{Binding UseSettings}"/>
+                        <CheckBox Content="全局设置应用于整个队列" IsEnabled="{Binding HasSettings}" IsChecked="{Binding UseSettings}"/>
                         <CheckBox Content="合并匹配的规则到当前卡，覆盖对应项" Margin="0,6,0,0"
                                   IsChecked="{Binding UseRules}" IsEnabled="{Binding HasRules}"/>
                     </StackPanel>
@@ -52,7 +52,7 @@
                 <Grid>
                     <DataGrid ItemsSource="{Binding Matches}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="源 ID" Width="64" Binding="{Binding Source}"/>
+                            <DataGridTextColumn Header="来源" Width="96" Binding="{Binding Label}"/>
                             <DataGridTextColumn Header="目标 ID" Width="76" Binding="{Binding Target}"/>
                             <DataGridTextColumn Header="处理方式" Width="132" Binding="{Binding Description}"/>
                             <DataGridTextColumn Header="状态" Width="110" Binding="{Binding Status}"/>

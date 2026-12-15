@@ -14,10 +14,17 @@ public partial class MainWindow : Window
     readonly WorkspaceViewModel model = new();
     bool closeRequested;
 
-    public MainWindow(string[] paths)
+    readonly WorkspaceSession session;
+
+    public MainWindow(string[] paths, string sessionFile = null)
     {
         InitializeComponent();
         SetTheme(LoadTheme());
+        if (sessionFile != null)
+        {
+            session = new WorkspaceSession(model, sessionFile);
+            Closed += (_, _) => session.Save();
+        }
         DataContext = model;
         Closed += (_, _) => model.Editor.Active = false;
         MinWidth = Math.Min(MinWidth, SystemParameters.WorkArea.Width);
@@ -104,6 +111,15 @@ public partial class MainWindow : Window
         var picker = new OpenFolderDialog { Title = "选择输出目录" };
         if (picker.ShowDialog(this) == true) model.OutputDirectory = picker.FolderName;
     }
+
+    async void Recover(object sender, RoutedEventArgs e)
+    {
+        if (session == null) return;
+        QueuePage.IsSelected = true;
+        await session.RestoreAsync();
+    }
+
+    void DiscardPending(object sender, RoutedEventArgs e) => session?.Discard();
 
     void Home(object sender, RoutedEventArgs e) => QueuePage.IsSelected = true;
     void Help(object sender, RoutedEventArgs e) => GuidePage.IsSelected = true;
@@ -199,16 +215,6 @@ public partial class MainWindow : Window
         }
         var path = card.Output;
         Launch(new ProcessStartInfo(Path.GetDirectoryName(path)) { UseShellExecute = true });
-    }
-
-    void OpenClassic(object sender, RoutedEventArgs e)
-    {
-        var app = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = false };
-        if (string.Equals(Path.GetFileNameWithoutExtension(app.FileName), "dotnet", StringComparison.OrdinalIgnoreCase))
-            app.ArgumentList.Add(typeof(Entry).Assembly.Location);
-        app.ArgumentList.Add("--classic");
-        if (model.Selected is { } card) app.ArgumentList.Add(card.Path);
-        Launch(app);
     }
 
     void Launch(ProcessStartInfo start)

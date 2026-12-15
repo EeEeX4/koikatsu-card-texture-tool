@@ -1,3 +1,5 @@
+> **1.x archive** · [2.0](../README.md)
+
 # 使用手册（1.2）
 
 Koikatsu Coordinate/Chara Texture Optimization Tool —— 把卡片里的贴图重新压缩，让卡片变小。

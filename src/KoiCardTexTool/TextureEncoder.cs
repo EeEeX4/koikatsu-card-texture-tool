@@ -39,9 +39,9 @@ namespace KoiCardTexTool
                 if (fmt != TexFmt.Png && fmt != TexFmt.Jpeg && fmt != TexFmt.Hdr)
                 {
                     st.Choice = "unsupported"; st.OutBytes = v.Len; st.Fmt = "orig"; st.Mode = FmtName(fmt) + " 原样";
-                    lg(L.F("  [跳过] TexID {0}: {1} 格式本工具不解码，原样保留（{2} 字节）",
+                    lg(string.Format("  [跳过] TexID {0}: {1} 格式本工具不解码，原样保留（{2} 字节）",
                         key, FmtName(fmt), v.Len));
-                    j.Skipped.Add(L.F("TexID {0} ({1}): 本工具不认识这种格式，原样保留", key, FmtName(fmt)));
+                    j.Skipped.Add(string.Format("TexID {0} ({1}): 本工具不认识这种格式，原样保留", key, FmtName(fmt)));
                     return j;
                 }
                 // Null means keep the original range. Only the HDR and JPEG optimizers need an owned array.
@@ -55,7 +55,7 @@ namespace KoiCardTexTool
                     // （格式保持 HDR，加载路径与原图完全一致，不会变成 JPEG/PNG）。
                     st.Mode = "HDR";
                     outp = ReduceHdr(v.Bytes(), rule, mode, maxSize, maskSize, lg, ref st, options.Adaptive, sizing);
-                    if (outp == null) { st.Fmt = "orig"; st.Mode = "HDR 原样"; j.Skipped.Add(L.F("TexID {0} (HDR): 没有缩小（已在下限内或编码后更大），原样保留", key)); }
+                    if (outp == null) { st.Fmt = "orig"; st.Mode = "HDR 原样"; j.Skipped.Add(string.Format("TexID {0} (HDR): 没有缩小（已在下限内或编码后更大），原样保留", key)); }
                     else st.Fmt = "HDR";
                 }
                 else
@@ -129,7 +129,7 @@ namespace KoiCardTexTool
                                         j.NShaderJpeg++;
                                         if (!flatAlpha) j.NForcedAlphaLost++;
                                         if (j.NShaderJpeg <= 12)
-                                            lg(L.F("  [强制JPEG] TexID {0}（{1}，{2}）alpha{3}",
+                                            lg(string.Format("  [强制JPEG] TexID {0}（{1}，{2}）alpha{3}",
                                                 key, cls, w + "x" + h, flatAlpha ? "平坦"
                                                     : (alphaCircleOnly ? "非平坦但只在圆外（安全）" : "**非平坦→会丢**")));
                                         if (cap <= 0) cap = maxSize;
@@ -150,7 +150,7 @@ namespace KoiCardTexTool
                                         if (j.NShaderJpeg <= 12)
                                         {
                                             List<string> sn = null; texShaders.TryGetValue(key, out sn);
-                                            lg(L.F("  [非alpha转JPEG] TexID {0}（{1}，{2}）shader={3}",
+                                            lg(string.Format("  [非alpha转JPEG] TexID {0}（{1}，{2}）shader={3}",
                                                 key, cls, w + "x" + h, sn == null ? "?" : string.Join("/", sn.ToArray())));
                                         }
                                         if (cap <= 0) cap = maxSize;
@@ -179,7 +179,7 @@ namespace KoiCardTexTool
                                             cap = pc;
                                             j.NOwnProtected++;
                                             if (j.NOwnProtected <= 12)
-                                                lg(L.F("  [独占保护] TexID {0}（{1}）只属于「{2}」→ 最大边放宽到 {3}",
+                                                lg(string.Format("  [独占保护] TexID {0}（{1}）只属于「{2}」→ 最大边放宽到 {3}",
                                                     key, cls, KName(ownSlots[0]), pc));
                                         }
                                     }
@@ -259,7 +259,7 @@ namespace KoiCardTexTool
                                 // 诊断（KOITEX_UPDEBUG=1）：把放大的决策输入与结果逐张打出来。
                                 // 排查"日志说放大了、产物却没变"这类问题时，没有这条只能靠猜。
                                 if (Environment.GetEnvironmentVariable("KOITEX_UPDEBUG") == "1")
-                                    lg(L.F("  [UPDBG] TexID {0} cls={1} 源={2}x{3} cap={4} up={5} sc={6:0.###} "
+                                    lg(string.Format("  [UPDBG] TexID {0} cls={1} 源={2}x{3} cap={4} up={5} sc={6:0.###} "
                                         + "目标={7}x{8} useJpg={9} fmt={10} grayA={11}",
                                         key, cls, w, h, cap, up, sc, tw, th, useJpg, fmt, grayA));
                                 if (up > 1)
@@ -522,9 +522,9 @@ namespace KoiCardTexTool
                             throw new InvalidDataException($"TexID {key} 无法确认长边上限，已停止处理此卡。", ex);
                         j.St.Choice = "failed";
                         j.ErrorGain = 0; outp = null; st.Fmt = "orig"; st.Mode = FmtName(fmt) + " 解码失败，原样";
-                        lg(L.F("  [跳过] TexID {0} ({1}, {2} 字节): {3} —— 这一张原样保留，其余继续",
+                        lg(string.Format("  [跳过] TexID {0} ({1}, {2} 字节): {3} —— 这一张原样保留，其余继续",
                             key, FmtName(fmt), v.Len, ex.Message));
-                        j.Skipped.Add(L.F("TexID {0} ({1}, {2} 字节): 解码失败 —— {3}", key, FmtName(fmt), v.Len, ex.Message));
+                        j.Skipped.Add(string.Format("TexID {0} ({1}, {2} 字节): 解码失败 —— {3}", key, FmtName(fmt), v.Len, ex.Message));
                     }
                 }
 

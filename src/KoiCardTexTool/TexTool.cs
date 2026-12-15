@@ -266,7 +266,7 @@ namespace KoiCardTexTool
                 res.Rc = 0; res.Copied = true; res.Reason = "";
                 long n = 0; try { n = new FileInfo(src).Length; } catch { }
                 res.CardBefore = res.CardAfter = n;
-                log(L.F("  [直接复制] {0} —— 原样复制到输出目录（不压缩）", why));
+                log(string.Format("  [直接复制] {0} —— 原样复制到输出目录（不压缩）", why));
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
@@ -573,13 +573,6 @@ namespace KoiCardTexTool
             return UseLabelCore(slotKeys, delegate (string s) { return s; });
         }
 
-        /// <summary>界面用：与 <see cref="UseLabel"/> 相同，但类别词走当前语言。
-        /// manifest/CLI 仍用中文原版，保证清单与命令行输出稳定。</summary>
-        public static string UseLabelUi(List<int> slotKeys)
-        {
-            return UseLabelCore(slotKeys, L.T);
-        }
-
         static string UseLabelCore(List<int> slotKeys, Func<string, string> tr)
         {
             if (slotKeys == null || slotKeys.Count == 0) return tr("未引用");
@@ -863,7 +856,7 @@ namespace KoiCardTexTool
             });
             if (Environment.GetEnvironmentVariable("KOITEX_SCANTIME") == "1")
             {
-                Console.WriteLine(L.F("  [读卡耗时] 文件 {0:F1} MB | 读盘 {1}ms | 解析字典 {2}ms | 判定卡种 {3}ms | " +
+                Console.WriteLine(string.Format("  [读卡耗时] 文件 {0:F1} MB | 读盘 {1}ms | 解析字典 {2}ms | 判定卡种 {3}ms | " +
                     "属性表 {4}ms | 部位绑定 {5}ms | 签名 {6}ms | 贴图键 {7}ms | 人物卡绑定 {8}ms | " +
                     "收尾 {9}ms || 整文件键扫描 {10} 次 / {11}ms",
                     b.Length / 1048576.0, tRead, tDict - tRead, tChara - tDict,
@@ -883,7 +876,7 @@ namespace KoiCardTexTool
             var sw = Stopwatch.StartNew();
             var r = ScanParts(path);
             sw.Stop();
-            return L.F("{0}：共 {1}ms（读盘+解析），整文件键扫描 {2} 次 / {3}ms，{4} 个部位 / {5} 张贴图{6}",
+            return string.Format("{0}：共 {1}ms（读盘+解析），整文件键扫描 {2} 次 / {3}ms，{4} 个部位 / {5} 张贴图{6}",
                 System.IO.Path.GetFileName(path), sw.ElapsedMilliseconds,
                 Card.KeyScanCount - c0, Card.KeyScanMs - m0, r.Parts.Count, r.NTex,
                 r.Err.Length > 0 ? "  错误：" + r.Err : "");
@@ -896,7 +889,7 @@ namespace KoiCardTexTool
             var sw = Stopwatch.StartNew();
             var r = ScanParts(path);
             sw.Stop();
-            return L.F("总 {0}ms（其中整文件键扫描 {1} 次 / {2}ms）",
+            return string.Format("总 {0}ms（其中整文件键扫描 {1} 次 / {2}ms）",
                 sw.ElapsedMilliseconds, Card.KeyScanCount - c0, Card.KeyScanMs - m0);
         }
 
@@ -1095,7 +1088,7 @@ namespace KoiCardTexTool
                 }
                 res.Skipped += skipped;
                 res.Failed += failed;
-                log(L.F("{0}：导出 {1} 张 / 跳过 {2} 张 / 失败 {3} 张（贴图共 {4} 张）",
+                log(string.Format("{0}：导出 {1} 张 / 跳过 {2} 张 / 失败 {3} 张（贴图共 {4} 张）",
                     cardName, wrote, skipped, failed, total));
             }
 
@@ -1923,17 +1916,17 @@ namespace KoiCardTexTool
                 else if (info != null) sb.AppendLine(fn + "：像是卡片但标识是 " + info.Tag);
             }
             if (info != null && info.IsCard)
-                sb.AppendLine(L.F("{0}  〖{1}〗 版本 {2} / 数据 {3}  名称：{4}  部件 {5} 个",
+                sb.AppendLine(string.Format("{0}  〖{1}〗 版本 {2} / 数据 {3}  名称：{4}  部件 {5} 个",
                     fn, info.Tag.Replace("【", "").Replace("】", ""), info.HeaderVersion, info.DataVersion,
                     info.Name, info.Parts));
             if (scan == null) { sb.Append(fn + "：无法读取"); return sb.ToString(); }
             if (scan.NTex == 0) { sb.AppendLine(fn + "：这张卡没有内嵌贴图（普通卡），无可压缩内容"); return sb.ToString(); }
-            sb.AppendLine(L.F("  贴图 {0} 张 / {1}", scan.NTex, Human(scan.Bytes)));
+            sb.AppendLine(string.Format("  贴图 {0} 张 / {1}", scan.NTex, Human(scan.Bytes)));
             foreach (var c in Classes.Order)
             {
                 long[] v;
                 if (scan.Classes.TryGetValue(c, out v) && v[0] > 0)
-                    sb.AppendLine(L.F("    {0,-10} {1,4} 张  {2,10}  最大 {3}px", c, v[0], Human(v[1]), v[2]));
+                    sb.AppendLine(string.Format("    {0,-10} {1,4} 张  {2,10}  最大 {3}px", c, v[0], Human(v[1]), v[2]));
             }
             return sb.ToString().TrimEnd();
         }
@@ -2237,7 +2230,7 @@ namespace KoiCardTexTool
 
         /// <summary>卡级并行度（GUI 批量用）：KOITEX_JOBS 覆盖；默认 min(4, 核数)。
         /// 不按核数开是因为真正限制并发的是**内存**（一张 200 MB 的卡峰值约 1.1 GB）。
-        /// 命令行 batch 另有 jobs=N 参数，走 Program.ParseJobs。</summary>
+        /// 命令行 batch 另有 jobs=N 参数，走 CommandLine.ParseJobs。</summary>
         public static int CardJobs(int total)
         {
             int n = 0;
@@ -2325,7 +2318,7 @@ namespace KoiCardTexTool
                 if (preset.IsChara != cardIsChara)
                 {
                     // 种类都不同（人物卡预设套衣服卡 / 反之）→ 直接跳过，别硬套
-                    res.Reason = L.F("预设是{0}，本卡是{1}",
+                    res.Reason = string.Format("预设是{0}，本卡是{1}",
                         preset.IsChara ? "人物卡预设" : "衣服卡预设", cardIsChara ? "人物卡" : "衣服卡");
                     if (!preview && SkipCopy.TryCopy(src, dst, res, log, res.Reason, b, cancel, options.CopySkipped)) return res;
                     res.Rc = 6;
@@ -2347,15 +2340,15 @@ namespace KoiCardTexTool
                         if (preset.ForceUniform && preset.Uniform != null && preset.Uniform.Format != "keep")
                         {
                             uniformMode = true;
-                            log(L.F("  [不匹配服装] 与预设匹配度 {0:0.0}%（低于 {1:0.0}%）→ 按通用设置 {2}{3} 整卡压",
+                            log(string.Format("  [不匹配服装] 与预设匹配度 {0:0.0}%（低于 {1:0.0}%）→ 按通用设置 {2}{3} 整卡压",
                                 sc * 100, preset.MinMatch * 100, preset.Uniform.Format,
                                 preset.Uniform.Size > 0 ? "/" + preset.Uniform.Size : "/不缩放"));
                         }
                         else
                         {
                             res.Reason = preset.ForceUniform
-                                ? L.F("与预设不是同款服装（匹配度 {0:0.0}%），且没有可用的通用设置", sc * 100)
-                                : L.F("与预设不是同款服装（匹配度 {0:0.0}%，要求 ≥{1:0.0}%）",
+                                ? string.Format("与预设不是同款服装（匹配度 {0:0.0}%），且没有可用的通用设置", sc * 100)
+                                : string.Format("与预设不是同款服装（匹配度 {0:0.0}%，要求 ≥{1:0.0}%）",
                                                 sc * 100, preset.MinMatch * 100);
                             if (!preview && SkipCopy.TryCopy(src, dst, res, log, res.Reason, b, cancel, options.CopySkipped)) return res;
                             res.Rc = 6;
@@ -2367,7 +2360,7 @@ namespace KoiCardTexTool
                     }
                     else
                     {
-                        log(L.F("  [同款] 与预设匹配度 {0:0.0}% ✓ 按预设的部位/单张贴图规则处理", sc * 100));
+                        log(string.Format("  [同款] 与预设匹配度 {0:0.0}% ✓ 按预设的部位/单张贴图规则处理", sc * 100));
                     }
                 }
             }
@@ -2393,7 +2386,7 @@ namespace KoiCardTexTool
             {
                 texSlots = TexKeys(b, charaCard);
                 if (charaCard && (slotRules != null || charaGroupMask != 0))
-                    log(L.F("  [人物卡] 角色本体 + {0} 套换装：{1} 张贴图 / {2} 个「组·部位」组合",
+                    log(string.Format("  [人物卡] 角色本体 + {0} 套换装：{1} 张贴图 / {2} 个「组·部位」组合",
                         Chara.CoordNames.Length,
                         (texSlots.Count), CountKeys(texSlots)));
             }
@@ -2407,7 +2400,7 @@ namespace KoiCardTexTool
             // 一张贴图与另一张完全独立（各读各的字节、各算各的结果），只有**写 msgpack** 必须按原顺序。
             // 所以分两遍：并行把每张贴图算成 j.Out，再串行按顺序写入。日志也按原顺序缓存在 job 里一起打。
             var (texN, rowWorkers) = options.Workers.ForCard(total, b.Length, BatchScheduler.Available());
-            if (texN > 1) log(L.F("  贴图级并行：{0} 路（KOITEX_TEXJOBS / texjobs=N 可改）", texN));
+            if (texN > 1) log(string.Format("  贴图级并行：{0} 路（KOITEX_TEXJOBS / texjobs=N 可改）", texN));
             var rules = new TextureRules(dic, props, plan, only, charaCard, charaGroupMask,
                 texSlots, slotRules, preset, texSigs, uniformMode);
             using var sources = new RetrySources(64L * 1024 * 1024 / options.Workers.Cards);
@@ -2490,56 +2483,56 @@ namespace KoiCardTexTool
                                 if (kv.Value.Contains(s)) { hit = true; break; }
                     if (!hit) res.PresetMissed.Add("TexID " + pt.Id + "（" + string.Join("；", pt.Sigs.ToArray()) + "）");
                 }
-                log(L.F("预设：命中 {0} 张单贴图规则；未匹配 {1} 张{2}",
+                log(string.Format("预设：命中 {0} 张单贴图规则；未匹配 {1} 张{2}",
                     res.PresetMatched, res.PresetMissed.Count,
                     res.PresetMissed.Count > 0 ? " —— " + string.Join(" / ", res.PresetMissed.ToArray()) : ""));
             }
-            log(L.F("贴图 {0} 张：JPEG {1} / PNG {2} / HDR {3} / 原样 {4}（q{5}）",
+            log(string.Format("贴图 {0} 张：JPEG {1} / PNG {2} / HDR {3} / 原样 {4}（q{5}）",
                 res.NTex, res.NJpg, res.NPng, res.NHdr, res.NKeep, quality));
             if (res.NSame > 0)
-                log(L.F("  （另有 {0} 张按规则重编码了，但没比原字节更小 → 保留原字节，卡片不会变大）", res.NSame));
+                log(string.Format("  （另有 {0} 张按规则重编码了，但没比原字节更小 → 保留原字节，卡片不会变大）", res.NSame));
             if (res.PngPacked > 0)
-                log(L.F("  （其中 {0} 张 PNG 换用自写编码器：自适应滤波 + zlib-ng，无损再省 {1}）",
+                log(string.Format("  （其中 {0} 张 PNG 换用自写编码器：自适应滤波 + zlib-ng，无损再省 {1}）",
                     res.PngPacked, Human(res.PngSaved)));
             if (res.NOwnProtected > 0)
-                log(L.F("  （其中 {0} 张是「独占贴图」（只被一个部位引用），已按 {1} 的放宽上限处理）",
+                log(string.Format("  （其中 {0} 张是「独占贴图」（只被一个部位引用），已按 {1} 的放宽上限处理）",
                     res.NOwnProtected, options.ProtectOwnMax > 0 ? options.ProtectOwnMax + "px" : "原尺寸"));
             if (res.NKeepOpt > 0)
-                log(L.F("  （另有 {0} 张走「不经 GDI+ 的纯无损路径」：直接对原字节做无损再压缩+降通道，省 {1}，像素逐位不变）",
+                log(string.Format("  （另有 {0} 张走「不经 GDI+ 的纯无损路径」：直接对原字节做无损再压缩+降通道，省 {1}，像素逐位不变）",
                     res.NKeepOpt, Human(res.KeepOptSaved)));
             var metrics = res.Metrics;
             int dAreaU = metrics.AreaUsed, dSharpU = metrics.SharpUsed;
             int dDen = metrics.Denoised, dDirt = metrics.DirtSeen;
             int dJpU = metrics.JpegUsed; long dJpS = metrics.JpegSaved;
             if (options.Denoise != "off")
-                log(L.F("  （降噪模式 {0}：命中脏源 {1} 张，实际降噪 {2} 张）",
+                log(string.Format("  （降噪模式 {0}：命中脏源 {1} 张，实际降噪 {2} 张）",
                     options.Denoise, dDirt, dDen));
             if (dAreaU > 0)
-                log(L.F("  （其中 {0} 张数据贴图走了面积平均{1}）",
+                log(string.Format("  （其中 {0} 张数据贴图走了面积平均{1}）",
                     dAreaU, dSharpU > 0 ? " + 低分辨率域轻度锐化" : ""));
             if (dJpU > 0)
-                log(L.F("  （其中 {0} 张 JPEG 做了无损哈夫曼再优化，省 {1}，像素逐位不变）",
+                log(string.Format("  （其中 {0} 张 JPEG 做了无损哈夫曼再优化，省 {1}，像素逐位不变）",
                     dJpU, Human(dJpS)));
             if (res.NGrayAlpha > 0)
-                log(L.F("  （另有 {0} 张是灰度/灰度+alpha，改成 2/1 通道无损存储，省 {1}：TexID {2}）",
+                log(string.Format("  （另有 {0} 张是灰度/灰度+alpha，改成 2/1 通道无损存储，省 {1}：TexID {2}）",
                     res.NGrayAlpha, Human(res.GrayAlphaSaved), string.Join(", ", res.GrayAlphaIds.ToArray())));
             if (res.NUp > 0)
-                log(L.F("  【放大】{0} 张真放大了（{1} 核，像素 {2} -> {3}，{4:0.0} 倍）：TexID {5}",
+                log(string.Format("  【放大】{0} 张真放大了（{1} 核，像素 {2} -> {3}，{4:0.0} 倍）：TexID {5}",
                     res.NUp, options.UpKernel, res.UpPixelsBefore, res.UpPixelsAfter,
                     (double)res.UpPixelsAfter / Math.Max(1, res.UpPixelsBefore),
                     string.Join(", ", res.UpIds.ToArray())));
             if (res.NUpBlockedData > 0 || res.NUpBlockedCap > 0)
-                log(L.F("  【放大】被挡下 {0} 张（数据贴图 {1} 张——法线/掩罩/高度放大没有意义且体积 ×3；"
+                log(string.Format("  【放大】被挡下 {0} 张（数据贴图 {1} 张——法线/掩罩/高度放大没有意义且体积 ×3；"
                     + "上限装不下 {2} 张——{3}）",
                     res.NUpBlockedData + res.NUpBlockedCap, res.NUpBlockedData, res.NUpBlockedCap,
                     options.UpCeiling > 0 ? "放大会越过「最大边」或 " + options.UpCeiling + "px 硬上限"
                                           : "放大会越过「最大边」"));
-            log(L.F("贴图载荷: {0} -> {1} 字节（{2:0.00} MB -> {3:0.00} MB）",
+            log(string.Format("贴图载荷: {0} -> {1} 字节（{2:0.00} MB -> {3:0.00} MB）",
                 res.PayloadBefore, res.PayloadAfter, res.PayloadBefore / 1048576.0, res.PayloadAfter / 1048576.0));
-            log(L.F("卡片: {0} -> {1} 字节（{2:0.0}%）", res.CardBefore, res.CardAfter,
+            log(string.Format("卡片: {0} -> {1} 字节（{2:0.0}%）", res.CardBefore, res.CardAfter,
                 100.0 * res.CardAfter / Math.Max(1, res.CardBefore)));
             if (res.NShaderJpeg > 0)
-                log(L.F("  [测试] 强制转 JPEG {0} 张，其中 alpha 非平坦（**丢了 alpha**）{1} 张",
+                log(string.Format("  [测试] 强制转 JPEG {0} 张，其中 alpha 非平坦（**丢了 alpha**）{1} 张",
                     res.NShaderJpeg, res.NForcedAlphaLost));
             if (Environment.GetEnvironmentVariable("KOITEX_TIME") == "1")
             {
@@ -2578,7 +2571,7 @@ namespace KoiCardTexTool
             cap = sizing.Clamp(sizing.Initial(adaptive, source, cap));
             if (cap <= 0 || source <= cap)
             {
-                log(L.F("  [HDR] TexID {0}: {1}x{2} 未超过上限 {3}，原样保留（{4} 字节）",
+                log(string.Format("  [HDR] TexID {0}: {1}x{2} 未超过上限 {3}，原样保留（{4} 字节）",
                     st.Id, pw, ph, cap <= 0 ? "不限" : cap.ToString(), raw.Length));
                 return null;
             }
@@ -2593,11 +2586,11 @@ namespace KoiCardTexTool
                 if (enc.Length >= raw.Length && !sizing.Exceeds(source))
                 {
                     st.After = pw + "x" + ph;
-                    log(L.F("  [HDR] TexID {0}: 重新编码后没有更小（{1} → {2} 字节），原样保留",
+                    log(string.Format("  [HDR] TexID {0}: 重新编码后没有更小（{1} → {2} 字节），原样保留",
                         st.Id, raw.Length, enc.Length));
                     return null;
                 }
-                log(L.F("  [HDR] TexID {0}: {1}x{2} → {3}x{4}，{5} → {6} 字节（线性空间盒式缩放，格式仍是 HDR）",
+                log(string.Format("  [HDR] TexID {0}: {1}x{2} → {3}x{4}，{5} → {6} 字节（线性空间盒式缩放，格式仍是 HDR）",
                     st.Id, pw, ph, nw, nh, raw.Length, enc.Length));
                 return enc;
             }
@@ -2605,7 +2598,7 @@ namespace KoiCardTexTool
             {
                 if (sizing.Exceeds(source)) throw;
                 st.After = pw + "x" + ph;
-                log(L.F("  [跳过] TexID {0}: HDR 处理失败（{1}），原样保留", st.Id, ex.Message));
+                log(string.Format("  [跳过] TexID {0}: HDR 处理失败（{1}），原样保留", st.Id, ex.Message));
                 return null;
             }
         }
@@ -2745,23 +2738,23 @@ namespace KoiCardTexTool
             if (log == null) log = delegate (string s) { };
             log("");
             log("================ 汇总 ================");
-            log(L.F("成功 {0} 张，跳过 {1} 张，失败 {2} 张", nOk, nSkip, nFail));
+            log(string.Format("成功 {0} 张，跳过 {1} 张，失败 {2} 张", nOk, nSkip, nFail));
             if (nOk > 0)
-                log(L.F("成功部分的体积：{0} -> {1} 字节（{2:0.0}%）",
+                log(string.Format("成功部分的体积：{0} -> {1} 字节（{2:0.0}%）",
                     bytesBefore, bytesAfter, 100.0 * bytesAfter / Math.Max(1, bytesBefore)));
             if (failed != null && failed.Count > 0)
             {
-                log(L.F("失败清单（{0} 张）：", failed.Count));
+                log(string.Format("失败清单（{0} 张）：", failed.Count));
                 foreach (var s in failed) log("  [X] " + s);
             }
             if (skipped != null && skipped.Count > 0)
             {
-                log(L.F("跳过清单（{0} 张，卡里本来就没有可压的贴图，不算失败）：", skipped.Count));
+                log(string.Format("跳过清单（{0} 张，卡里本来就没有可压的贴图，不算失败）：", skipped.Count));
                 foreach (var s in skipped) log("  [跳过] " + s);
             }
             if (partial != null && partial.Count > 0)
             {
-                log(L.F("贴图级跳过（{0} 处：这些贴图原样保留，所属卡片本身压缩成功）：", partial.Count));
+                log(string.Format("贴图级跳过（{0} 处：这些贴图原样保留，所属卡片本身压缩成功）：", partial.Count));
                 foreach (var s in partial) log("  [跳过] " + s);
             }
             if ((failed == null || failed.Count == 0) && (skipped == null || skipped.Count == 0)

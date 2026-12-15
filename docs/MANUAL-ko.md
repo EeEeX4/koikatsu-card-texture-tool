@@ -1,3 +1,5 @@
+> **1.x archive** · [2.0](../README.md)
+
 # 사용 설명서 (1.2)
 
 Koikatsu Coordinate/Chara Texture Optimization Tool —— 카드 안의 텍스처를 재압축해 카드 파일 크기를 줄이는 도구입니다.

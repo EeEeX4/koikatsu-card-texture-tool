@@ -34,26 +34,6 @@ internal static class UiSmoke
         if (failure != null) throw new InvalidOperationException("Desktop smoke test failed", failure);
     }
 
-    internal static void VerifyClassic()
-    {
-        Exception failure = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                System.Windows.Forms.Application.EnableVisualStyles();
-                using var form = new KoiCardTexTool.MainForm();
-                Require(form.Controls.Count > 0, "classic controls");
-            }
-            catch (Exception e) { failure = e; }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (failure != null) throw new InvalidOperationException("Classic UI initialization failed", failure);
-        Console.WriteLine("Classic window initialized");
-    }
-
     static void Require(bool ok, string context)
     {
         if (!ok) throw new InvalidOperationException(context);
@@ -86,6 +66,53 @@ internal static class UiSmoke
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(Path.Combine(directory, name + ".png"));
         encoder.Save(stream);
+    }
+
+    static async Task VerifyRecovery(string root)
+    {
+        var file = Path.Combine(root, "session.json");
+        var p = Path.Combine(root, "resume.png");
+        var changed = Path.Combine(root, "changed.png");
+        var done = Path.Combine(root, "done.png");
+        var gone = Path.Combine(root, "gone.png");
+        foreach (var path in new[] { p, changed, done, gone }) File.WriteAllBytes(path, SampleCard.Create());
+        var first = new WorkspaceViewModel();
+        var session = new WorkspaceSession(first, file);
+        await first.ImportAsync([p, changed, done, gone]);
+        first.Mode = 3;
+        first.Limit = 1024;
+        first.LimitEnabled = true;
+        first.Quality = 86;
+        first.Recursive = false;
+        first.OutputDirectory = root;
+        first.Selected = first.Cards.Single(c => c.Path == p);
+        first.Selected.ReplaceRules(new System.Collections.Generic.Dictionary<long, TextureOverride> { [1] = new("keep", 0) }, false);
+        first.Cards.Single(c => c.Path == done).Result(new RunResult(done, 1000, []));
+        session.Save();
+        Require(!File.ReadAllText(file).Contains("resume.png"), "queue persisted without opt-in");
+        first.RememberQueue = true;
+        session.Save();
+        File.Delete(gone);
+        File.AppendAllText(changed, "changed");
+        var preview = new MainWindow([], file);
+        await Layout(preview, "recovery");
+        preview.Close();
+        var next = new WorkspaceViewModel();
+        var resumed = new WorkspaceSession(next, file);
+        Require(!next.Recursive && next.OutputDirectory == root && next.Mode == 3 && next.AdaptiveLimit == 1024
+            && next.Quality == 86 && next.PendingCount == 3 && next.Cards.Count == 0, "session defaults or prompt");
+        await resumed.RestoreAsync();
+        Require(next.Cards.Count == 1 && next.Selected.Path == p && next.Selected.Rules[1].Format == "keep" &&
+            !next.HasResult && !next.HasPending && !next.IsBusy, "restored changed, missing or completed card");
+        next.RememberSettings = false;
+        next.RememberQueue = false;
+        resumed.Save();
+        Require(!File.ReadAllText(file).Contains("resume.png"), "opt-out retained paths");
+        File.WriteAllText(file, "{broken");
+        var clean = new WorkspaceViewModel();
+        new WorkspaceSession(clean, file);
+        Require(clean.Mode == 2 && clean.Cards.Count == 0 && clean.Status.Contains("默认"), "bad session");
+        Console.WriteLine("Preferences and opt-in recovery passed");
     }
 
     static async Task VerifyDiagnostics(MainWindow window, WorkspaceViewModel vm, string root)
@@ -307,6 +334,31 @@ internal static class UiSmoke
         presets.Apply();
         Require(other.Rules.Count == 2 && ProfileSettings.Capture(vm) == saved.Settings, "combined preset");
         editor.Undo();
+        var oldJson = Path.Combine(root, "v1.json");
+        var oldPng = Path.Combine(root, "v2.png");
+        var previous = new TexTool.Preset();
+        previous.Textures.Add(new TexTool.PresetTex { Id = "1", Rule = new Rule("keep", 0) });
+        TexTool.PresetSave(previous, oldJson);
+        presets.Open(oldJson);
+        Require(!presets.HasSettings && !presets.CanApply && presets.Matches.Single().Target == null,
+            "an ID alone must not be migrated");
+        var json = System.Text.Encoding.UTF8.GetBytes("""
+            {"tool":"KoiCardTexTool","version":2,"presetKind":"batch","quality":82,
+             "plan":{"maintex":{"format":"png","size":512},"normal":{"format":"jpeg","size":256}}}
+            """);
+        var raw = File.ReadAllBytes(multi);
+        File.WriteAllBytes(oldPng, [.. raw[..Card.PngEnd(raw)], .. System.Text.Encoding.ASCII.GetBytes(PresetIo.Marker),
+            .. BitConverter.GetBytes(json.Length), .. json]);
+        presets.Open(oldPng);
+        Require(vm.Quality == saved.Settings.Quality && presets.Matches.Count(m => m.Target != null) == 2 &&
+            presets.Matches.Any(m => m.Status == "不支持该规则"), "import preview");
+        await Layout(window, "migration");
+        presets.Apply();
+        Require(vm.Quality == 82 && vm.Mode == saved.Settings.Mode && other.Rules.Count == 2 &&
+            other.Rules[1] == new TextureOverride("png", 512), "imported settings");
+        editor.Undo();
+        saved.Settings.Apply(vm);
+        Console.WriteLine("Prior JSON and embedded PNG preset import passed");
         vm.Selected = card;
         window.EditorPage.IsSelected = true;
         await Until(() => editor.Rows.Length == 4);
@@ -459,6 +511,7 @@ internal static class UiSmoke
         window.LimitToggle.IsChecked = false;
         Require(vm.AdaptiveLimit == 0 && vm.Limit == 512 && vm.Edge == 1024 && vm.PreviewQuality == "—",
             "disabling ceiling lost settings or retained stale preview");
+        await VerifyRecovery(root);
         await VerifyDiagnostics(window, vm, root);
         await VerifyEditor(window, vm, root);
         window.Close();

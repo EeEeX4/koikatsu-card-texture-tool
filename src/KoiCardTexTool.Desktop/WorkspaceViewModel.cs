@@ -45,6 +45,7 @@ internal sealed class CardItem(string path, long bytes, DateTime modified, CardC
 {
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
+    internal DateTime Modified => modified;
     internal long Bytes { get; } = bytes;
     public string Size => FormatBytes(Bytes);
     public string Kind => info.Kind;
@@ -200,6 +201,58 @@ internal sealed class WorkspaceViewModel : ObservableModel
             CommandManager.InvalidateRequerySuggested();
         }
     }
+    private bool rememberSettings = true, rememberQueue;
+    private int pendingCount;
+    public bool RememberSettings { get => rememberSettings; set => Set(ref rememberSettings, value); }
+    public bool RememberQueue { get => rememberQueue; set => Set(ref rememberQueue, value); }
+    internal int PendingCount
+    {
+        get => pendingCount;
+        set
+        {
+            if (!Set(ref pendingCount, value)) return;
+            Notify(nameof(HasPending));
+            Notify(nameof(PendingLabel));
+        }
+    }
+    public bool HasPending => PendingCount > 0;
+    public string PendingLabel => $"上次还有 {PendingCount} 张卡片未完成";
+    internal void Inform(string message) => Status = message;
+
+    internal async Task<int> RestoreAsync(IReadOnlyDictionary<string, PendingCard> candidates)
+    {
+        int restored = -1;
+        await RunAsync(async token =>
+        {
+            Status = "正在核对上次的卡片…";
+            var cards = await Task.Run(() =>
+            {
+                var items = new List<CardItem>();
+                foreach (var entry in candidates.Values)
+                {
+                    token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        var file = new FileInfo(entry.Path);
+                        if (!file.Exists || file.Length != entry.Bytes || file.LastWriteTimeUtc != entry.Modified) continue;
+                        var item = new CardItem(file.FullName, entry.Bytes, entry.Modified, CardCover.Inspect(file.FullName));
+                        if (item.Problem.Length > 0) continue;
+                        if (entry.Rules.Count > 0) item.ReplaceRules(entry.Rules, true);
+                        items.Add(item);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+                }
+                return items;
+            }, token);
+            token.ThrowIfCancellationRequested();
+            foreach (var card in cards) Cards.Add(card);
+            Selected ??= cards.FirstOrDefault();
+            restored = cards.Count;
+            QueueChanged("已恢复上次的队列");
+        });
+        return restored;
+    }
+
     public bool HasSelection => Selected != null;
     public bool HasResult => Selected is { Output.Length: > 0 };
     private void CurrentChanged(object? sender, PropertyChangedEventArgs e)

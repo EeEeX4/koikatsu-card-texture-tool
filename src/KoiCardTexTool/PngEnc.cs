@@ -490,7 +490,7 @@ namespace KoiCardTexTool
             Chunk(ms, "IHDR", ihdr);
             Chunk(ms, "IDAT", z);
             Chunk(ms, "IEND", new byte[0]);
-            info = L.F("{0} {1}x{2} 通道{3} 滤波{4} 原始{5}B→压缩{6}B",
+            info = string.Format("{0} {1}x{2} 通道{3} 滤波{4} 原始{5}B→压缩{6}B",
                 hasAlpha ? (gray ? "灰度+alpha" : "RGBA") : (gray ? "灰度" : "RGB"), w, h, ch, FilterName(best), rows.Length, z.Length);
             return ms.ToArray();
         }

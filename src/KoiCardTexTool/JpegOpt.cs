@@ -252,7 +252,7 @@ namespace KoiCardTexTool
             }
             catch (Exception ex)
             {
-                LastReason = L.F("解码失败 @MCU({0},{1}) 分量{2}：{3}；结构 ncomp={4} hmax={5} vmax={6} mcus={7}x{8}",
+                LastReason = string.Format("解码失败 @MCU({0},{1}) 分量{2}：{3}；结构 ncomp={4} hmax={5} vmax={6} mcus={7}x{8}",
                     dbgMx, dbgMy, dbgCi, ex.Message, ncomp, hmax, vmax, mcusX, mcusY);
                 return null;
             }
@@ -269,10 +269,10 @@ namespace KoiCardTexTool
             var newDcSyms = new HashSet<int>(); var newAcSyms = new HashSet<int>();
             foreach (var kv in newDc) for (int i = 0; i < 256; i++) if (kv.Value.Len[i] > 0) newDcSyms.Add(kv.Key * 1000 + i);
             foreach (var kv in newAc) for (int i = 0; i < 256; i++) if (kv.Value.Len[i] > 0) newAcSyms.Add(kv.Key * 1000 + i);
-            foreach (var kv in dcFreq) for (int i = 0; i < 257; i++) if (kv.Value[i] > 0 && !newDcSyms.Contains(kv.Key * 1000 + i)) { LastReason = L.F("新 DC 表缺符号 {0}(表{1}) 频次{2}", i, kv.Key, kv.Value[i]); return null; }
-            foreach (var kv in acFreq) for (int i = 0; i < 257; i++) if (kv.Value[i] > 0 && !newAcSyms.Contains(kv.Key * 1000 + i)) { LastReason = L.F("新 AC 表缺符号 {0:X2}(表{1}) 频次{2}", i, kv.Key, kv.Value[i]); return null; }
-            foreach (var kv in newDc) { int tot = 0; for (int l = 1; l <= 16; l++) tot += kv.Value.Bits[l]; if (tot != kv.Value.Emitted) { LastReason = L.F("DC 表码字数({0})≠ 符号数({1})", tot, kv.Value.Emitted); return null; } }
-            foreach (var kv in newAc) { int tot = 0; for (int l = 1; l <= 16; l++) tot += kv.Value.Bits[l]; if (tot != kv.Value.Emitted) { LastReason = L.F("AC 表码字数({0})≠ 符号数({1})", tot, kv.Value.Emitted); return null; } }
+            foreach (var kv in dcFreq) for (int i = 0; i < 257; i++) if (kv.Value[i] > 0 && !newDcSyms.Contains(kv.Key * 1000 + i)) { LastReason = string.Format("新 DC 表缺符号 {0}(表{1}) 频次{2}", i, kv.Key, kv.Value[i]); return null; }
+            foreach (var kv in acFreq) for (int i = 0; i < 257; i++) if (kv.Value[i] > 0 && !newAcSyms.Contains(kv.Key * 1000 + i)) { LastReason = string.Format("新 AC 表缺符号 {0:X2}(表{1}) 频次{2}", i, kv.Key, kv.Value[i]); return null; }
+            foreach (var kv in newDc) { int tot = 0; for (int l = 1; l <= 16; l++) tot += kv.Value.Bits[l]; if (tot != kv.Value.Emitted) { LastReason = string.Format("DC 表码字数({0})≠ 符号数({1})", tot, kv.Value.Emitted); return null; } }
+            foreach (var kv in newAc) { int tot = 0; for (int l = 1; l <= 16; l++) tot += kv.Value.Bits[l]; if (tot != kv.Value.Emitted) { LastReason = string.Format("AC 表码字数({0})≠ 符号数({1})", tot, kv.Value.Emitted); return null; } }
             try
             {
             for (int my = 0; my < mcusY; my++)
@@ -316,7 +316,7 @@ namespace KoiCardTexTool
 
             // ---- 组装（基线）----
             byte[] outp = AssembleBase(jpg, headers, newDc, newAc, bw.ToArray());
-            LastReason = L.F("产出 {0} vs 原 {1}（{2}）", outp.Length, jpg.Length, outp.Length < jpg.Length ? "更小" : "没更小");
+            LastReason = string.Format("产出 {0} vs 原 {1}（{2}）", outp.Length, jpg.Length, outp.Length < jpg.Length ? "更小" : "没更小");
             if (outp.Length >= jpg.Length) return null;                 // 没更小就不换
             return outp;
         }

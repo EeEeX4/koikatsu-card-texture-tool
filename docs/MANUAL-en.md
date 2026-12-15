@@ -1,3 +1,5 @@
+> **1.x archive** · [2.0](../README.md)
+
 # Manual (1.2)
 
 Koikatsu Coordinate/Chara Texture Optimization Tool — recompresses the textures inside a card to make the card file smaller.
