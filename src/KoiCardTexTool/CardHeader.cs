@@ -38,7 +38,36 @@ namespace KoiCardTexTool
             int hs = new ReadOnlySpan<byte>(b, end, b.Length - end).IndexOf(LstInfoKey);
             if (hs < 0) return null;
             hs += end;                                    // where the msgpack header starts
-            if (hs < 4) return null;
+            return FixAt(b, hs, spliceAt, delta);
+        }
+
+        internal static byte[] UpdateAt(byte[] b, int hs, int spliceAt, int delta)
+        {
+            return FixAt(b, hs, spliceAt, delta) ?? throw new InvalidDataException("无法安全重写人物卡块表");
+        }
+
+        static byte[] FixAt(byte[] b, int hs, int spliceAt, int delta)
+        {
+            byte[] header = BuildHeader(b, hs, spliceAt, delta, out int dataStart);
+            if (header == null) return null;
+            int offset = hs - 4;
+            if (header.Length == dataStart - offset)
+            {
+                Buffer.BlockCopy(header, 0, b, offset, header.Length);
+                return b;
+            }
+            var result = new byte[checked(offset + header.Length + (b.Length - dataStart))];
+            Buffer.BlockCopy(b, 0, result, 0, offset);
+            Buffer.BlockCopy(header, 0, result, offset, header.Length);
+            Buffer.BlockCopy(b, dataStart, result, offset + header.Length, b.Length - dataStart);
+            return result;
+        }
+
+        // Return just the replacement header region, including both length fields.
+        internal static byte[] BuildHeader(byte[] b, int hs, int spliceAt, int delta, out int dataStart)
+        {
+            dataStart = 0;
+            if (hs < 4 || !b.AsSpan(hs).StartsWith(LstInfoKey)) return null;
 
             int p = hs + LstInfoKey.Length;
             int count;
@@ -75,7 +104,7 @@ namespace KoiCardTexTool
             if (BitConverter.ToInt32(b, hs - 4) != hdrEnd - hs) return null;   // not the header we think it is
             if (hdrEnd + 8 > b.Length) return null;
             long dataLen = BitConverter.ToInt64(b, hdrEnd);
-            int dataStart = hdrEnd + 8;
+            dataStart = hdrEnd + 8;
 
             // the block the splice is inside of (the last one, KKEx, when it is the MaterialEditor data)
             long rel = spliceAt - dataStart;
@@ -111,13 +140,11 @@ namespace KoiCardTexTool
             h.Write(b, cur, hdrEnd - cur);
             byte[] nh = h.ToArray();
 
-            var o = new byte[hs + nh.Length + 8 + (b.Length - dataStart)];
-            Buffer.BlockCopy(b, 0, o, 0, hs - 4);
-            WriteLE(o, hs - 4, nh.Length, 4);
-            Buffer.BlockCopy(nh, 0, o, hs, nh.Length);
-            WriteLE(o, hs + nh.Length, newDataLen, 8);
-            Buffer.BlockCopy(b, dataStart, o, hs + nh.Length + 8, b.Length - dataStart);
-            return o;
+            var region = new byte[checked(nh.Length + 12)];
+            WriteLE(region, 0, nh.Length, 4);
+            Buffer.BlockCopy(nh, 0, region, 4, nh.Length);
+            WriteLE(region, nh.Length + 4, newDataLen, 8);
+            return region;
         }
 
         static Field ReadUInt(byte[] b, ref int p)

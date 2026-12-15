@@ -35,6 +35,8 @@ namespace KoiCardTexTool
         readonly CheckBox chkGrayA = new CheckBox();
         readonly CheckBox chkKernel = new CheckBox();
         readonly CheckBox chkColor = new CheckBox();       // v2.32：彩色贴图也用面积平均（Resample.ColorMode）
+        readonly Button savingsButton = new() { Name = "compareSavings", Text = "收益预览…", AutoSize = true };
+        readonly ComboBox cbAdaptive = new ThemedCombo { Name = "adaptiveMode", Width = 172, DropDownStyle = ComboBoxStyle.DropDownList };
         readonly CheckBox chkOwn = new CheckBox();
         readonly ComboBox cbOwnMax = new ThemedCombo();
         readonly ThemedSlider trkSharpen = new ThemedSlider { Minimum = 0, Maximum = 200, Value = 100, TickFrequency = 25, Width = 160 };
@@ -64,7 +66,7 @@ namespace KoiCardTexTool
 
         readonly ConcurrentQueue<object[]> q = new ConcurrentQueue<object[]>();
         readonly Timer pump;
-        volatile bool cancelFlag;
+        volatile bool cancelFlag, cancelParts, cancelChara;
 
         readonly List<string> dropped = new List<string>();      // 拖入的多张卡
         bool settingText;
@@ -2657,7 +2659,7 @@ namespace KoiCardTexTool
             bool syncing = false;
             trkSharpen.ValueChanged += delegate
             {
-                if (syncing) return;
+                if (syncing || syncGlobals) return;
                 syncing = true;
                 try { numSharpen.Value = trkSharpen.Value; } finally { syncing = false; }
                 Resample.SharpenPct = trkSharpen.Value;
@@ -2665,7 +2667,7 @@ namespace KoiCardTexTool
             };
             numSharpen.ValueChanged += delegate
             {
-                if (syncing) return;
+                if (syncing || syncGlobals) return;
                 syncing = true;
                 try { trkSharpen.Value = Math.Max(trkSharpen.Minimum, Math.Min(trkSharpen.Maximum, (int)numSharpen.Value)); }
                 finally { syncing = false; }
@@ -2744,6 +2746,22 @@ namespace KoiCardTexTool
             L.Tip(cbOwnMax, "独占贴图的最大边上限：4096 = 画质优先（默认）；2048 = 折中；原尺寸不降 = 完全不缩。");
             pRow3.Controls.Add(chkOwn);
             pRow3.Controls.Add(cbOwnMax);
+            cbAdaptive.Items.AddRange(new object[] { "自适应关闭", "极致压缩", "均衡模式", "画质优先" });
+            cbAdaptive.SelectedIndex = 0;
+            pRow3.Controls.Add(cbAdaptive);
+            pRow3.Controls.Add(savingsButton);
+            savingsButton.Click += (_, _) =>
+            {
+                if (btnCancel.Enabled) return;
+                var files = Inputs(out _, readOnly: true);
+                if (files == null) return;
+                int mask = CharaMask();
+                if (mask == 0 && chkGrp.Count > 0) mask = -1;
+                using var dialog = new SavingsForm(files, BuildPlan(), trkQuality.Value, mask, cbAdaptive.SelectedIndex);
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    cbAdaptive.SelectedIndex = dialog.SelectedMode;
+            };
+            L.Tip(cbAdaptive, "根据贴图细节提高尺寸上限，可能保留原尺寸。只影响本页压缩。");
             // v2.36：全局「放大」倍率下拉（给「应用放大设置」当输入）
             cbUpAll.DropDownStyle = ComboBoxStyle.DropDownList;
             cbUpAll.Width = 84;
@@ -2896,6 +2914,14 @@ namespace KoiCardTexTool
             var bExportTex = new Button { Text = "导出贴图…", AutoSize = true };
             L.Tip(bExportTex, "把输入卡片/文件夹里的贴图导出到磁盘（只读，不改卡）。");
             bExportTex.Click += delegate { ExportFolderTextures(bExportTex); };
+            var bCheck = new Button { Name = "checkCard", Text = "检查卡片…", AutoSize = true };
+            L.Tip(bCheck, "只读检查单张卡片，支持另存服装卡长度修复副本。");
+            bCheck.Click += delegate
+            {
+                string input = dropped.Count == 1 ? dropped[0] : txtIn.Text.Trim();
+                using var dialog = new CardCheckForm(input);
+                dialog.ShowDialog(this);
+            };
             var bOpen = new Button { Text = "打开输出目录", AutoSize = true };
             bOpen.Click += delegate
             {
@@ -2913,8 +2939,8 @@ namespace KoiCardTexTool
             };
             var bQuit = new Button { Text = "退出", AutoSize = true };
             bQuit.Click += delegate { Close(); };
-            pAct.Controls.Add(btnRun); pAct.Controls.Add(btnCancel);
-            pAct.Controls.Add(bExportTex); pAct.Controls.Add(bOpen); pAct.Controls.Add(bPlan); pAct.Controls.Add(bQuit);
+            pAct.Controls.Add(btnRun); pAct.Controls.Add(btnCancel); pAct.Controls.Add(DetailButton(1));
+            pAct.Controls.Add(bExportTex); pAct.Controls.Add(bCheck); pAct.Controls.Add(bOpen); pAct.Controls.Add(bPlan); pAct.Controls.Add(bQuit);
             btnLog1.Click += delegate { LogBtnClicked(1); };
             pActRow.Controls.Add(pAct, 0, 0);
             pActRow.Controls.Add(btnLog1, 1, 0);                  // 日志开关单独摆在最右边
@@ -3609,7 +3635,7 @@ namespace KoiCardTexTool
                                              Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             MakeMainButton(btnP2Run, "▶  单服装卡细分压缩", Font);       // 与第 1 页「开始压缩」同一套样式
             btnP2Run.Click += delegate { DoPartsRun(); };
-            btnP2Cancel.Click += delegate { cancelFlag = true; lblP2Status.Text = "正在取消…"; };
+            btnP2Cancel.Click += delegate { cancelParts = true; lblP2Status.Text = "正在取消…"; };
             var bSavePf = new Button { Text = "保存预设…", AutoSize = true };
             bSavePf.Click += delegate { SavePresetUi(); };
             var bLoadPf = new Button { Text = "读取预设…", AutoSize = true };
@@ -3622,7 +3648,7 @@ namespace KoiCardTexTool
                 if (Directory.Exists(txtP2Out.Text.Trim()))
                     System.Diagnostics.Process.Start("explorer.exe", txtP2Out.Text.Trim());
             };
-            pAct.Controls.Add(btnP2Run); pAct.Controls.Add(btnP2Cancel);
+            pAct.Controls.Add(btnP2Run); pAct.Controls.Add(btnP2Cancel); pAct.Controls.Add(DetailButton(2));
             pAct.Controls.Add(bSavePf); pAct.Controls.Add(bLoadPf); pAct.Controls.Add(bPfDir);
             // v2.38：记住/恢复列宽，放在「打开输出目录」旁边
             var bColSave = new Button { Text = "记住列宽", AutoSize = true };
@@ -3928,7 +3954,7 @@ namespace KoiCardTexTool
             return plan;
         }
 
-        List<TexTool.CardFile> Inputs(out string outDir)
+        List<TexTool.CardFile> Inputs(out string outDir, bool readOnly = false)
         {
             outDir = txtOut.Text.Trim();
             var items = new List<TexTool.CardFile>();
@@ -3943,7 +3969,7 @@ namespace KoiCardTexTool
             if (outDir.Length == 0)
             {
                 outDir = TexTool.DefaultOut(src);
-                txtOut.Text = outDir;
+                if (!readOnly) txtOut.Text = outDir;
             }
             if (dropped.Count > 0)
             {
@@ -3962,6 +3988,7 @@ namespace KoiCardTexTool
                                         : "该目录下没有 .png 文件。");
                 return null;
             }
+            if (readOnly) return items;
             try { Directory.CreateDirectory(outDir); }
             catch (Exception ex) { MessageBox.Show(L.Tr("输出目录建不出来：\n") + outDir + "\n" + ex.Message); return null; }
             TexTool.MarkOut(outDir);
@@ -3997,6 +4024,11 @@ namespace KoiCardTexTool
             {
                 switch ((string)o[0])
                 {
+                    case "textureDetails":
+                        int page = (int)o[1] - 1;
+                        lastRows[page].Add((TextureDetails.CardRows)o[2]);
+                        detailButtons[page].Enabled = true;
+                        break;
                     case "log": Log((string)o[1]); break;
                     case "status": lblStatus.Text = (string)o[1]; break;
                     case "progress":
@@ -4018,7 +4050,7 @@ namespace KoiCardTexTool
                         BuildGrpFilter((int)o[1]);
                         break;
                     case "done":
-                        btnRun.Enabled = true; btnCancel.Enabled = false;
+                        Busy(false);
                         lblStatus.Text = (string)o[1];
                         break;
                     case "log2": Log2((string)o[1]); break;
@@ -4055,12 +4087,13 @@ namespace KoiCardTexTool
 
         void Busy(bool b)
         {
-            btnRun.Enabled = !b; btnCancel.Enabled = b;
+            btnRun.Enabled = savingsButton.Enabled = !b; btnCancel.Enabled = b;
         }
 
         // ---------------- work ----------------
         void DoScan()
         {
+            if (btnCancel.Enabled) return;
             string od;
             var files = Inputs(out od);
             if (files == null) return;
@@ -4094,12 +4127,13 @@ namespace KoiCardTexTool
                         string sj = Environment.GetEnvironmentVariable("KOITEX_SCANJOBS");
                         int ov;
                         if (!string.IsNullOrEmpty(sj) && int.TryParse(sj, out ov) && ov > 0) scanJobs = ov;
-                        if (scanJobs > files.Count) scanJobs = Math.Max(1, files.Count);
+                        scanJobs = new ProcessingOptions(Math.Min(scanJobs, files.Count)).Workers.Cards;
                     }
                     System.Threading.Tasks.Parallel.For(0, files.Count,
                         new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = scanJobs },
-                        delegate (int i)
+                        delegate (int i, System.Threading.Tasks.ParallelLoopState loop)
                         {
+                            if (cancelFlag) { loop.Stop(); return; }
                             try { scans[i] = TexTool.Scan(files[i].Src); }
                             catch (Exception ex) { errs[i] = ex.Message; }
                         });
@@ -4129,7 +4163,6 @@ namespace KoiCardTexTool
                             if (kv.Value[2] > a[2]) a[2] = kv.Value[2];
                         }
                     }
-                    Post("scandata", tot);
                     // v2.30：先探测"这批卡里最多有几套换装"，让第 1 页的组过滤按实际套数重建。
                     // 有些人物卡带的换装超过原版那 7 套；以前写死 8 个复选框 → 第 8 套往后勾不上 →
                     // 压缩器那边按掩码把它们当"不参与"，那些贴图被**静默跳过**。
@@ -4157,6 +4190,8 @@ namespace KoiCardTexTool
                             catch { }
                         }
                     }
+                    if (cancelFlag) { Post("done", RepackResult.RcText(5)); return; }
+                    Post("scandata", tot);
                     Post("groupmax", maxGrp);
                     if (grpBeyond > 0)
                         Post("log", L.F("提示：这批卡里有第 {0} 套以上的换装（组号超过 {1}）。压缩器用 32 位掩码，"
@@ -4179,6 +4214,7 @@ namespace KoiCardTexTool
 
         void DoRun()
         {
+            if (btnCancel.Enabled) return;
             string od;
             var files = Inputs(out od);
             if (files == null) return;
@@ -4187,6 +4223,7 @@ namespace KoiCardTexTool
                 MessageBox.Show(L.Tr("所有类型都是「原样不动」，输出会与原卡一样。仍要继续吗？"), "什么都没选",
                                 MessageBoxButtons.YesNo) != DialogResult.Yes) return;
 
+            ClearDetails(1);
             Busy(true);
             cancelFlag = false;
             log.Clear();
@@ -4202,6 +4239,9 @@ namespace KoiCardTexTool
             const bool protect = protectAlphaCompat;
             string suffix = txtSuffix.Text;
             bool overwrite = chkOverwrite.Checked;
+            int selectedGroups = CharaMask();
+            if (selectedGroups == 0 && chkGrp.Count > 0) selectedGroups = -1;
+            var options = new ProcessingOptions(TexTool.CardJobs(files.Count), adaptive: (AdaptiveMode)Math.Max(0, cbAdaptive.SelectedIndex));
 
             var t = new Thread(delegate ()
             {
@@ -4233,11 +4273,11 @@ namespace KoiCardTexTool
                             row.Dst = Path.Combine(row.Rd, string.Format("{0}{1}_{2}.png", row.Stem, suffix, k));
                         }
                     }
-                    int jobs = TexTool.CardJobs(files.Count);
+                    CardOutput.CheckBatch(files.ConvertAll(f => f.Src), Array.ConvertAll(rows, row => row.Dst));
+                    int jobs = options.Workers.Cards;
                     if (jobs > 1 && files.Count > 1)
-                        Log(L.F("并行处理 {0} 张卡：{1} 路（内存不够可设环境变量 KOITEX_JOBS=2）", files.Count, jobs));
-                    System.Threading.Tasks.Parallel.For(0, files.Count,
-                        new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = jobs },
+                        Post("log", L.F("处理 {0} 张卡，最多 {1} 路并行，按可用内存调整。", files.Count, jobs));
+                    BatchScheduler.Run(files.Count, options.Workers, index => files[index].Src,
                         delegate (int i)
                         {
                             var row = rows[i];
@@ -4245,7 +4285,7 @@ namespace KoiCardTexTool
                             if (cancelFlag) { row.Cancel = true; return; }
                             try
                             {
-                                row.R = TexTool.Repack(files[i].Src, row.Dst, plan, 1024, "auto", quality, 1024, null, protect, null, null, CharaMask(),
+                                row.R = TexTool.Repack(options, files[i].Src, row.Dst, plan, 1024, "auto", quality, 1024, null, protect, null, null, selectedGroups,
                                                        delegate (string s) { row.Lines.Add(s); },
                                                        null,
                                                        delegate { return cancelFlag; });
@@ -4257,7 +4297,7 @@ namespace KoiCardTexTool
                     {
                         var row = rows[i];
                         string fn = row.Fn;
-                        if (row.Cancel) break;
+                        if (row.Cancel) continue;
                         Post("status", L.F("压缩 {0}/{1}: {2}", i + 1, files.Count, fn));
                         Post("log", string.Format("===== [{0}/{1}] {2}", i + 1, files.Count, fn));
                         if (row.Err != null)
@@ -4270,7 +4310,7 @@ namespace KoiCardTexTool
                         var r = row.R;
                         foreach (var ln in row.Lines) Post("log", ln);
                         foreach (var sk in r.Skipped) partList.Add(fn + ": " + sk);
-                        if (r.Rc == 5) break;
+                        if (r.Rc == 5) { cancelFlag = true; continue; }
                         if (r.Rc == 3)
                         {
                             nSkip++;
@@ -4286,7 +4326,8 @@ namespace KoiCardTexTool
                             continue;
                         }
                         string msg;
-                        bool ok = TexTool.QuickVerify(row.Dst, out msg);
+                        bool ok = r.Verified(out msg);
+                        if (ok) PublishDetails(1, files[i].Src, r);
                         Post("log", ok ? "[OK] 校验通过：" + msg : "[X] 校验失败：" + msg);
                         if (!ok) { nFail++; failList.Add(fn + " —— 如要原样保留这张卡，勾上「不匹配的服装直接复制到输出目录」" + msg); continue; }
                         if (r.Copied) { nCopy++; Post("log", "[复制] " + fn + " —— 处理不了的卡，已原样复制到输出目录"); }
@@ -4716,15 +4757,9 @@ namespace KoiCardTexTool
                             L.Tr("覆盖原卡"), MessageBoxButtons.YesNo,
                             MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 }
-                string tmp = outPath + ".tmp-" + Guid.NewGuid().ToString("N");
-                try
-                {
-                    File.WriteAllBytes(tmp, res.Bytes);
-                    File.Move(tmp, outPath, true);
-                }
+                try { CardOutput.Write(outPath, res.Bytes); }
                 catch (Exception ex)
                 {
-                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                     MessageBox.Show(this, L.F("写出失败：{0}", ex.Message),
                         L.Tr("删除贴图"), MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
@@ -4762,11 +4797,13 @@ namespace KoiCardTexTool
         /// 现在先刷状态、再丢给后台线程，读完经 Post/Drain 回主线程填表。</summary>
         void LoadParts()
         {
+            if (btnP2Cancel.Enabled) return;
             string card = txtP2Card.Text.Trim();
             if (card.Length == 0) { MessageBox.Show(L.Tr("请先选择一张衣服卡。")); return; }
             if (!File.Exists(card)) { MessageBox.Show(L.Tr("文件不存在：\n") + card); return; }
             logP2.Clear();
             Busy2(true);
+            cancelParts = false;
             p2Loading = true;
             lblP2Status.Text = "正在读取部位…（大卡要几秒；界面不会卡住）";
             Log2(L.F("正在读取：{0}", Path.GetFileName(card)));
@@ -4785,6 +4822,7 @@ namespace KoiCardTexTool
         {
             p2Loading = false;
             Busy2(false);
+            if (cancelParts) { lblP2Status.Text = RepackResult.RcText(5); return; }
             if (err != null) { lblP2Status.Text = "读取失败：" + err; Log2("[X] " + err); return; }
             ps = r;
             if (ps == null) { lblP2Status.Text = "读取失败"; return; }
@@ -5017,7 +5055,7 @@ namespace KoiCardTexTool
             }
             foreach (var kv in texOv)
             {
-                var pt = new TexTool.PresetTex { Id = kv.Key, Rule = kv.Value };
+                var pt = new TexTool.PresetTex { Id = kv.Key, Rule = kv.Value.Clone() };
                 if (ps != null)
                     foreach (var tx in ps.All)
                         if (tx.Id != null && tx.Id.ToString() == kv.Key) pt.Sigs = new List<string>(tx.Sigs);
@@ -5119,6 +5157,7 @@ namespace KoiCardTexTool
         /// <summary>用当前设置批量处理一个文件夹（同款服装只有贴图不同的那些卡）。</summary>
         void BatchPresetUi()
         {
+            if (btnP2Cancel.Enabled) return;
             if (ps == null) { MessageBox.Show(L.Tr("请先在一张卡上调好设置（「读取部位」）。")); return; }
             var pf = BuildPresetUi();
             if (pf.Parts.Count == 0 && pf.Textures.Count == 0)
@@ -5146,6 +5185,7 @@ namespace KoiCardTexTool
         }
         void DoBatchPresetTo(string inDir, bool confirm)
         {
+            if (btnP2Cancel.Enabled) return;
             if (ps == null) { if (confirm) MessageBox.Show(L.Tr("请先点「读取部位」。")); return; }
             var pf = BuildPresetUi();
             if (pf.Parts.Count == 0 && pf.Textures.Count == 0)
@@ -5164,11 +5204,13 @@ namespace KoiCardTexTool
         /// <summary>实际干活的部分（两条入口共用）。</summary>
         void BatchPresetTo(TexTool.Preset pf, string inDir, string od)
         {
+            if (btnP2Cancel.Enabled) return;
             var cards = TexTool.Enumerate(inDir, null, chkSub.Checked);
             if (cards.Count == 0) return;
             bool overwrite = chkP2Overwrite.Checked;
+            ClearDetails(2);
             Busy2(true);
-            cancelFlag = false;
+            cancelParts = false;
             logP2.Clear();
             Log2("批量套用预设 → " + od);
             Log2(L.F("{0} 张卡；部位规则 {1} 条，单贴图规则 {2} 条",
@@ -5177,6 +5219,7 @@ namespace KoiCardTexTool
             int quality = (int)numP2Quality.Value;
             const bool protect = protectAlphaCompat;
             string suffix = txtP2Suffix.Text;
+            var options = new ProcessingOptions();
             var t = new Thread(delegate ()
             {
                 long before = 0, after = 0;
@@ -5185,11 +5228,14 @@ namespace KoiCardTexTool
                 var skipList = new List<string>();
                 try
                 {
+                    if (overwrite)
+                        CardOutput.CheckBatch(cards.ConvertAll(c => c.Src), cards.ConvertAll(c =>
+                            Path.Combine(od, c.Rel, Path.GetFileNameWithoutExtension(c.Src) + suffix + ".png")));
                     Directory.CreateDirectory(od);
                     TexTool.MarkOut(od);
                     for (int i = 0; i < cards.Count; i++)
                     {
-                        if (cancelFlag) break;
+                        if (cancelParts) break;
                         var cf = cards[i];
                         string fn = cf.Rel.Length > 0 ? Path.Combine(cf.Rel, Path.GetFileName(cf.Src)) : Path.GetFileName(cf.Src);
                         string rd = cf.Rel.Length > 0 ? Path.Combine(od, cf.Rel) : od;
@@ -5207,11 +5253,11 @@ namespace KoiCardTexTool
                         RepackResult r;
                         try
                         {
-                            r = TexTool.Repack(cf.Src, dst, null, 1024, "auto", quality, 1024, null, protect,
-                                               rules, pf,
+                            r = TexTool.Repack(options, cf.Src, dst, null, 1024, "auto", quality, 1024, null, protect,
+                                               rules, pf, 0,
                                                delegate (string s) { Post("log2", s); },
                                                delegate (int d, int tt) { Post("progress2", d, tt); },
-                                               delegate { return cancelFlag; });
+                                               delegate { return cancelParts; });
                         }
                         catch (Exception ex)
                         {
@@ -5219,6 +5265,7 @@ namespace KoiCardTexTool
                             failList.Add(fn + " —— 如要原样保留这张卡，勾上「不匹配的服装直接复制到输出目录」" + ex.Message);
                             continue;
                         }
+                        if (r.Rc == 5) { cancelParts = true; break; }
                         hit += r.PresetMatched; miss += r.PresetMissed.Count;
                         // Rc=3（无贴图）与 Rc=6（不是同款服装）都算"跳过"，不算失败——
                         // 批量套用到一整个目录时，"不同款是**预期内**的结果，不是错误。
@@ -5238,7 +5285,8 @@ namespace KoiCardTexTool
                             continue;
                         }
                         string msg;
-                        bool ok = TexTool.QuickVerify(dst, out msg);
+                        bool ok = r.Verified(out msg);
+                        if (ok) PublishDetails(2, cf.Src, r);
                         Post("log2", ok ? "[OK] " + TexTool.Human(r.CardBefore) + " -> " + TexTool.Human(r.CardAfter)
                                         : "[X] 校验失败: " + msg);
                         if (!ok) { nFail++; failList.Add(fn + " —— 如要原样保留这张卡，勾上「不匹配的服装直接复制到输出目录」" + msg); continue; }
@@ -5249,7 +5297,9 @@ namespace KoiCardTexTool
                         before, after, null, failList, null);
                     if (nCopy > 0) Post("log2", L.F("另有 {0} 张不匹配的卡原样复制到输出目录（未压缩，体积不变）。", nCopy));
                     Post("log2", L.F("预设落地：命中 {0} 张单贴图规则；未匹配 {1} 张（同款不同版本的卡会少一些）", hit, miss));
-                    string sum = L.F("批量完成：成功 {0} 张，原样复制 {1} 张，失败 {2} 张；{3} -> {4}（{5:0.0}%）→ {6}",
+                    string sum = cancelParts
+                        ? L.F("已取消。完成 {0} 张，失败 {1} 张。", nOk, nFail)
+                        : L.F("批量完成：成功 {0} 张，原样复制 {1} 张，失败 {2} 张；{3} -> {4}（{5:0.0}%）→ {6}",
                         nOk, nCopy, nFail, TexTool.Human(before), TexTool.Human(after),
                         before > 0 ? 100.0 * after / before : 0, od);
                     Post("log2", sum);
@@ -5262,6 +5312,7 @@ namespace KoiCardTexTool
 
         void DoPartsRun()
         {
+            if (btnP2Cancel.Enabled) return;
             if (ps == null || ps.NTex == 0) { MessageBox.Show(L.Tr("请先点「读取部位」。")); return; }
             var rules = BuildSlotRules();
             if (rules.Count == 0)
@@ -5302,8 +5353,9 @@ namespace KoiCardTexTool
                 dst = Path.Combine(od, string.Format("{0}{1}_{2}.png", stem, suffix, k));
             }
 
+            ClearDetails(2);
             Busy2(true);
-            cancelFlag = false;
+            cancelParts = false;
             logP2.Clear();
             Log2("输出目录: " + od);
             Log2(L.F("单服装卡细分压缩：{0} 个部位参与，质量 q{1}",
@@ -5317,20 +5369,28 @@ namespace KoiCardTexTool
             const bool protect = protectAlphaCompat;
             var pfRun = BuildPresetUi();          // 单张贴图覆盖规则走预设通道（优先级最高）
             ApplyUniformToPreset(pfRun);
+            var options = new ProcessingOptions();
             var t = new Thread(delegate ()
             {
                 try
                 {
-                    var r = TexTool.Repack(card, dst, null, 1024, "auto", quality, 1024, null, protect, rules, pfRun,
+                    var r = TexTool.Repack(options, card, dst, null, 1024, "auto", quality, 1024, null, protect, rules, pfRun, 0,
                                            delegate (string s) { Post("log2", s); },
                                            delegate (int d, int tt) { Post("progress2", d, tt); Post("status2", L.F("压缩中… {0}/{1}", d, tt)); },
-                                           delegate { return cancelFlag; });
+                                           delegate { return cancelParts; });
+                    if (r.Rc == 5)
+                    {
+                        Post("log2", r.Reason);
+                        Post("done2", r.Reason);
+                        return;
+                    }
                     var partList = new List<string>();
                     foreach (var sk in r.Skipped) partList.Add(Path.GetFileName(card) + ": " + sk);
                     if (r.Rc == 0)
                     {
                         string msg;
-                        bool ok = TexTool.QuickVerify(dst, out msg);
+                        bool ok = r.Verified(out msg);
+                        if (ok) PublishDetails(2, card, r);
                         Post("log2", ok ? "[OK] 校验通过：" + msg : "[X] 校验失败：" + msg);
                         if (r.Copied)
                         {

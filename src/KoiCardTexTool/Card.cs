@@ -12,7 +12,9 @@ namespace KoiCardTexTool
 
         /// <summary>Offset just past the IEND chunk, walking chunk lengths (a stray "IEND" inside
         /// compressed IDAT data must not fool us).</summary>
-        public static int PngEnd(byte[] b)
+        public static int PngEnd(byte[] b) => PngEnd(new CardBuffer(b));
+
+        internal static int PngEnd(CardBuffer b)
         {
             if (b.Length < 8) return -1;
             for (int i = 0; i < 8; i++) if (b[i] != PngMagic[i]) return -1;
@@ -38,54 +40,14 @@ namespace KoiCardTexTool
             return FindKeyFrom(b, name, 0);
         }
 
-        // ---- 键位置缓存（v2.24）：同一份 byte[] 上反复找同样的键，只扫一次 ----
-        // 为什么需要：读取一张卡要依次找 TextureDictionary / MaterialTexturePropertyList /
-        // MaterialShaderList 等好几个键。实测这些键都落在卡头几百 KB 内（PNG 缩略图结束于
-        // 140~152 KB），所以单次扫描只有 ~2ms；缓存省下的是**重复扫描**与重复解析。
-        // （真正的大头是整文件读盘与逐张贴图取字节，见 ScanParts 的 KOITEX_SCANTIME 输出。）
-        // 用 ConditionalWeakTable 挂在 byte[] 上：字节数组被回收时缓存自动消失，不会泄漏。
-        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], Dictionary<string, int>> keyCache
-            = new System.Runtime.CompilerServices.ConditionalWeakTable<byte[], Dictionary<string, int>>();
-
-        /// <summary>找键名，结果缓存（同一个 byte[] 上同一个名字只扫一次）。找不到也缓存（-1）。</summary>
-        public static int FindKeyCached(byte[] b, string name)
-        {
-            if (b == null || b.Length == 0) return -1;
-            Dictionary<string, int> d;
-            if (!keyCache.TryGetValue(b, out d)) { d = new Dictionary<string, int>(StringComparer.Ordinal); keyCache.Add(b, d); }
-            int pos;
-            if (d.TryGetValue(name, out pos)) return pos;
-            long t0 = Environment.TickCount;
-            pos = FindKeyFrom(b, name, 0);
-            KeyScanCount++;
-            KeyScanMs += Environment.TickCount - t0;
-            d[name] = pos;
-            return pos;
-        }
-
-        /// <summary>从 from 继续找下一个同名键（人物卡里同一个键出现多次时用）。
-        /// from &lt;= 0 时走缓存版；否则是真扫描（"第 N 次出现"没法简单缓存）。</summary>
-        public static int FindKeyFromCached(byte[] b, string name, int from)
-        {
-            if (b == null) return -1;
-            if (from <= 0) return FindKeyCached(b, name);
-            long t0 = Environment.TickCount;
-            int pos = FindKeyFrom(b, name, from);
-            KeyScanCount++;
-            KeyScanMs += Environment.TickCount - t0;
-            return pos;
-        }
+        // Production callers resolve fields inside the MaterialEditor plugin only.
+        public static int FindKeyCached(byte[] b, string name) => CardDocument.Open(b).Field(name);
 
         /// <summary>诊断用：整文件键扫描的次数与累计毫秒（KOITEX_SCANTIME=1 时打印）。</summary>
         public static int KeyScanCount;
         public static long KeyScanMs;
 
-        /// <summary>从 from 开始往后找键（人物卡里同一个键会出现多次，要逐个扫）。
-        ///
-        /// ⚠ 这是**整文件逐字节扫描**：人物卡 270 MB，一次调用就要扫最多 270 MB。
-        /// 早先用的是手写 for + 首字节预筛，实测在 270 MB 卡上单次 ~180~400ms；
-        /// 现在先用 .NET 8 向量化的 <c>MemoryExtensions.IndexOf</c> 定位候选，快一个数量级。
-        /// 即便如此，**调用次数**才是关键 —— 见 TexTool.KeyIndex（一次扫描，位置缓存复用）。</summary>
+        /// <summary>Raw lookup for standalone MessagePack fragments. Never selects a plugin for writes.</summary>
         public static int FindKeyFrom(byte[] b, string name, int from)
         {
             var nb = Encoding.UTF8.GetBytes(name);

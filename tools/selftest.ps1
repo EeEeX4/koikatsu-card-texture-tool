@@ -1,4 +1,4 @@
-﻿# 自检：构建 + 界面 + 端到端压缩 + 语言/主题
+# 自检：构建 + 界面 + 端到端压缩 + 语言/主题
 #
 # 用法：
 #   pwsh -File tools/selftest.ps1 -Card "D:\cards\Alice.png"
@@ -17,7 +17,7 @@ param(
     [string]$OutfitCard,
     [string]$CharaCard,
     [string]$Exe = '',
-    [string]$Work = (Join-Path ([System.IO.Path]::GetTempPath()) ('kktex-selftest-' + (Get-Date -Format 'yyyyMMdd-HHmmss')))
+    [string]$Work = [System.IO.Path]::GetTempPath()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,7 +53,12 @@ function Run-UiTest([string]$label, [string[]]$flags) {
 if (-not (Test-Path $Exe)) { throw "找不到程序：$Exe`n请先运行 pwsh -File tools/build.ps1" }
 if (-not (Test-Path $Card)) { throw "找不到卡片：$Card" }
 
-New-Item -ItemType Directory -Force -Path $Work | Out-Null
+# -Work is a parent directory. Cleanup only owns the unique child created here.
+$workParent = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetFullPath($Work)).FullName
+$workLeaf = 'kktex-selftest-' + [Guid]::NewGuid().ToString('N')
+$Work = [System.IO.Path]::Combine($workParent, $workLeaf)
+New-Item -ItemType Directory -Path $Work -ErrorAction Stop | Out-Null
+try {
 Write-Host "== 自检开始 ==" -ForegroundColor Cyan
 Write-Host "程序：$Exe"
 Write-Host "卡片：$Card"
@@ -97,9 +102,8 @@ if ($CharaCard -and (Test-Path $CharaCard)) {
 }
 
 # ---- 4. 端到端压缩 ----
-#   compress <in> <out.png> [max_size] ...   ——  max_size=0 = 不缩放（只看无损再压缩的收益）
+#   compress <in> <out.png> [max_size] ...   ——  max_size=0 = 不缩放（允许自动转换 JPEG）
 Write-Host '[4/6] 端到端压缩（max_size=0 = 不缩放）' -ForegroundColor Yellow
-New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $outFile = Join-Path $Work 'out.png'
 $before = (Get-Item $Card).Length
 & $Exe compress $Card $outFile 0 2>&1 | Out-Null
@@ -148,6 +152,14 @@ if ($m.Success) {
 Write-Host '[6/6] 汇总' -ForegroundColor Yellow
 Write-Host ''
 Write-Host ("通过 {0} 项，失败 {1} 项" -f $pass, $fail) -ForegroundColor $(if ($fail -eq 0) { 'Green' } else { 'Red' })
-Remove-Item -Recurse -Force $Work -ErrorAction SilentlyContinue
+}
+finally {
+    $child = Get-Item -LiteralPath $Work -Force -ErrorAction SilentlyContinue
+    if ($child -and $child.Name -eq $workLeaf -and
+        $child.FullName -eq [System.IO.Path]::Combine($workParent, $workLeaf) -and
+        -not ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        Remove-Item -LiteralPath $child.FullName -Recurse -Force -ErrorAction Stop
+    }
+}
 if ($fail -gt 0) { exit 1 }
 Write-Host '全部通过。' -ForegroundColor Green

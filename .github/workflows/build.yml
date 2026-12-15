@@ -17,6 +17,9 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Card format and write-back tests
+        run: dotnet test tests/KoiCardTexTool.Tests -c Release
+
       - name: Build (self-contained + lite)
         shell: pwsh
         run: ./tools/build.ps1

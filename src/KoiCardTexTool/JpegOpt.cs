@@ -17,12 +17,10 @@ namespace KoiCardTexTool
     /// 只处理：基线（SOF0/SOF1）、8 位精度、无 restart marker、1 或 3 个分量。</summary>
     static class JpegOpt
     {
-        [ThreadStatic] public static int Used;
-        [ThreadStatic] public static long Saved;
         /// <summary>总开关（默认开：像素逐位不变，只有更小才替换）。</summary>
         public static bool Enabled = true;
         /// <summary>调试：最近一次为什么放弃（自检命令会打印）。</summary>
-        public static string LastReason = "";
+        [ThreadStatic] public static string LastReason;
 
         // ---------------- 哈夫曼表 ----------------
         sealed class Huff
@@ -86,9 +84,18 @@ namespace KoiCardTexTool
         }
 
         /// <summary>无损再优化；成功且更小返回新字节，否则 null。</summary>
-        public static byte[] Optimize(byte[] jpg)
+        public static byte[] Optimize(byte[] jpg, TextureMetrics metrics = null)
         {
-            try { return OptimizeCore(jpg); }
+            try
+            {
+                byte[] result = OptimizeCore(jpg);
+                if (metrics != null && result != null)
+                {
+                    metrics.JpegUsed++;
+                    metrics.JpegSaved += jpg.Length - result.Length;
+                }
+                return result;
+            }
             catch (Exception ex) { LastReason = "异常：" + ex.GetType().Name + " " + ex.Message; return null; }
         }
 
@@ -311,7 +318,6 @@ namespace KoiCardTexTool
             byte[] outp = AssembleBase(jpg, headers, newDc, newAc, bw.ToArray());
             LastReason = L.F("产出 {0} vs 原 {1}（{2}）", outp.Length, jpg.Length, outp.Length < jpg.Length ? "更小" : "没更小");
             if (outp.Length >= jpg.Length) return null;                 // 没更小就不换
-            Used++; Saved += jpg.Length - outp.Length;
             return outp;
         }
 

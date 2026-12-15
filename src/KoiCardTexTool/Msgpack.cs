@@ -49,14 +49,25 @@ namespace KoiCardTexTool
     /// <summary>Just enough MessagePack to read the MaterialEditor blobs and locate nested bins.</summary>
     public static class MP
     {
-        public static object Read(byte[] b, ref int p)
+        public static object Read(byte[] b, ref int p) => Read(new CardBuffer(b), ref p);
+        public static int Skip(byte[] b, int p) => Skip(new CardBuffer(b), p);
+        internal static int Skip(byte[] b, int p, int end) => Skip(new CardBuffer(b), p, end);
+        public static List<MpSpan> MapSpans(byte[] b, int payloadOff, out int count, out int headerEnd) =>
+            MapSpans(new CardBuffer(b), payloadOff, out count, out headerEnd);
+        public static List<MpSpan> ArraySpans(byte[] b, int payloadOff, out int count, out int headerEnd) =>
+            ArraySpans(new CardBuffer(b), payloadOff, out count, out headerEnd);
+
+        internal static object Read(CardBuffer b, ref int p) => Read(b, ref p, 0);
+
+        static object Read(CardBuffer b, ref int p, int depth)
         {
+            if (depth > 96) throw new InvalidOperationException("MessagePack nesting too deep");
             byte c = b[p++];
             if (c <= 0x7f) return (long)c;
             if (c >= 0xe0) return (long)(sbyte)c;
             if (c >= 0xa0 && c <= 0xbf) return Str(b, ref p, c & 0x1f);
-            if (c >= 0x90 && c <= 0x9f) return Arr(b, ref p, c & 0x0f);
-            if (c >= 0x80 && c <= 0x8f) return Map(b, ref p, c & 0x0f);
+            if (c >= 0x90 && c <= 0x9f) return Arr(b, ref p, depth, c & 0x0f);
+            if (c >= 0x80 && c <= 0x8f) return Map(b, ref p, depth, c & 0x0f);
             switch (c)
             {
                 case 0xc0: return null;
@@ -65,8 +76,8 @@ namespace KoiCardTexTool
                 case 0xc4: return Bin(b, ref p, (int)U(b, ref p, 1), 2);
                 case 0xc5: return Bin(b, ref p, (int)U(b, ref p, 2), 3);
                 case 0xc6: return Bin(b, ref p, (int)U(b, ref p, 4), 5);
-                case 0xca: { var v = BitConverter.ToSingle(b, p); p += 4; return (double)v; }
-                case 0xcb: { var v = BitConverter.ToDouble(b, p); p += 8; return v; }
+                case 0xca: { var v = BitConverter.ToSingle(b.Slice(p, 4)); p += 4; return (double)v; }
+                case 0xcb: { var v = BitConverter.ToDouble(b.Slice(p, 8)); p += 8; return v; }
                 case 0xcc: return (long)U(b, ref p, 1);
                 case 0xcd: return (long)U(b, ref p, 2);
                 case 0xce: return (long)U(b, ref p, 4);
@@ -78,10 +89,10 @@ namespace KoiCardTexTool
                 case 0xd9: return Str(b, ref p, (int)U(b, ref p, 1));
                 case 0xda: return Str(b, ref p, (int)U(b, ref p, 2));
                 case 0xdb: return Str(b, ref p, (int)U(b, ref p, 4));
-                case 0xdc: return Arr(b, ref p, (int)U(b, ref p, 2));
-                case 0xdd: return Arr(b, ref p, (int)U(b, ref p, 4));
-                case 0xde: return Map(b, ref p, (int)U(b, ref p, 2));
-                case 0xdf: return Map(b, ref p, (int)U(b, ref p, 4));
+                case 0xdc: return Arr(b, ref p, depth, (int)U(b, ref p, 2));
+                case 0xdd: return Arr(b, ref p, depth, (int)U(b, ref p, 4));
+                case 0xde: return Map(b, ref p, depth, (int)U(b, ref p, 2));
+                case 0xdf: return Map(b, ref p, depth, (int)U(b, ref p, 4));
             }
             throw new InvalidOperationException(string.Format("unknown msgpack byte 0x{0:X2} at {1}", c, p - 1));
         }
@@ -89,60 +100,51 @@ namespace KoiCardTexTool
         /// <summary>跳过 p 处的一个 msgpack 值，返回其后的位置（不分配对象、不解释内容）。
         /// 删除贴图时用它切出「每个条目/元素的原始字节」，再按原样拼接，避免整份重新序列化。
         /// 支持 ext 类型（现有 <see cref="Read"/> 不解析 ext，但扫描不能因此中断）。</summary>
-        public static int Skip(byte[] b, int p)
+        internal static int Skip(CardBuffer b, int p) => Skip(b, p, b.Length);
+
+        // Skip exactly one object within its parent. Never trust a declared count as an allocation size.
+        internal static int Skip(CardBuffer b, int p, int end, int depth = 0)
         {
+            if (p < 0 || p >= end || end > b.Length || depth > 96)
+                throw new InvalidOperationException("Invalid MessagePack boundary or nesting");
             byte c = b[p++];
             if (c <= 0x7f || c >= 0xe0 || c == 0xc0 || c == 0xc2 || c == 0xc3) return p;
-            if (c >= 0xa0 && c <= 0xbf) return p + (c & 0x1f);
-            if (c >= 0x90 && c <= 0x9f)
+            long bytes = 0, objects = 0;
+            if (c < 0x90) objects = (c & 15) * 2;
+            else if (c < 0xa0) objects = c & 15;
+            else if (c < 0xc0) bytes = c & 31;
+            else
             {
-                int n = c & 0x0f;
-                for (int i = 0; i < n; i++) p = Skip(b, p);
-                return p;
+                int width = c switch {
+                    0xc4 or 0xc7 or 0xd9 => 1,
+                    0xc5 or 0xc8 or 0xda or 0xdc or 0xde => 2,
+                    0xc6 or 0xc9 or 0xdb or 0xdd or 0xdf => 4,
+                    _ => 0
+                };
+                if (width > end - p) throw new InvalidOperationException("Truncated MessagePack length");
+                long length = (long)U(b, ref p, width);
+                switch (c)
+                {
+                    case 0xdc: case 0xdd: objects = length; break;
+                    case 0xde: case 0xdf: objects = 2 * length; break;
+                    case 0xc7: case 0xc8: case 0xc9: bytes = length + 1; break;
+                    case 0xd4: case 0xd5: case 0xd6: case 0xd7: case 0xd8: bytes = 1 + (1 << (c - 0xd4)); break;
+                    case 0xcc: case 0xcd: case 0xce: case 0xcf:
+                    case 0xd0: case 0xd1: case 0xd2: case 0xd3: bytes = 1 << (c & 3); break;
+                    case 0xca: bytes = 4; break;
+                    case 0xcb: bytes = 8; break;
+                    case 0xc1: throw new InvalidOperationException("Reserved MessagePack code");
+                    default: bytes = length; break;
+                }
             }
-            if (c >= 0x80 && c <= 0x8f)
-            {
-                int n = c & 0x0f;
-                for (int i = 0; i < n; i++) { p = Skip(b, p); p = Skip(b, p); }
-                return p;
-            }
-            switch (c)
-            {
-                case 0xc4: { int n = (int)U(b, ref p, 1); return p + n; }
-                case 0xc5: { int n = (int)U(b, ref p, 2); return p + n; }
-                case 0xc6: { int n = (int)U(b, ref p, 4); return p + n; }
-                case 0xc7: { int n = (int)U(b, ref p, 1); return p + 1 + n; }
-                case 0xc8: { int n = (int)U(b, ref p, 2); return p + 1 + n; }
-                case 0xc9: { int n = (int)U(b, ref p, 4); return p + 1 + n; }
-                case 0xca: return p + 4;
-                case 0xcb: return p + 8;
-                case 0xcc: return p + 1;
-                case 0xcd: return p + 2;
-                case 0xce: return p + 4;
-                case 0xcf: return p + 8;
-                case 0xd0: return p + 1;
-                case 0xd1: return p + 2;
-                case 0xd2: return p + 4;
-                case 0xd3: return p + 8;
-                case 0xd4: return p + 1 + 1;
-                case 0xd5: return p + 1 + 2;
-                case 0xd6: return p + 1 + 4;
-                case 0xd7: return p + 1 + 8;
-                case 0xd8: return p + 1 + 16;
-                case 0xd9: { int n = (int)U(b, ref p, 1); return p + n; }
-                case 0xda: { int n = (int)U(b, ref p, 2); return p + n; }
-                case 0xdb: { int n = (int)U(b, ref p, 4); return p + n; }
-                case 0xdc: { int n = (int)U(b, ref p, 2); for (int i = 0; i < n; i++) p = Skip(b, p); return p; }
-                case 0xdd: { int n = (int)U(b, ref p, 4); for (int i = 0; i < n; i++) p = Skip(b, p); return p; }
-                case 0xde: { int n = (int)U(b, ref p, 2); for (int i = 0; i < n; i++) { p = Skip(b, p); p = Skip(b, p); } return p; }
-                case 0xdf: { int n = (int)U(b, ref p, 4); for (int i = 0; i < n; i++) { p = Skip(b, p); p = Skip(b, p); } return p; }
-            }
-            throw new InvalidOperationException(string.Format("unknown msgpack byte 0x{0:X2} at {1}", c, p - 1));
+            if (bytes > end - p || objects > end - p) throw new InvalidOperationException("MessagePack exceeds parent");
+            for (long i = 0; i < objects; i++) p = Skip(b, p, end, depth + 1);
+            return p + (int)bytes;
         }
 
         /// <summary>读 map 头，返回每个「键+值」条目的原始字节区间 [Start, End)。
         /// headerEnd = 第一项起点（重写时用新 header 替换 payloadOff..headerEnd）。</summary>
-        public static List<MpSpan> MapSpans(byte[] b, int payloadOff, out int count, out int headerEnd)
+        internal static List<MpSpan> MapSpans(CardBuffer b, int payloadOff, out int count, out int headerEnd)
         {
             int p = payloadOff;
             byte c = b[p++];
@@ -153,7 +155,8 @@ namespace KoiCardTexTool
             else throw new InvalidOperationException("不是 msgpack map");
             headerEnd = p;
             count = n;
-            var list = new List<MpSpan>(n);
+            if (n < 0 || n > b.Length - p) throw new InvalidOperationException("Invalid count");
+            var list = new List<MpSpan>(Math.Min(n, 4096));
             for (int i = 0; i < n; i++)
             {
                 int s = p;
@@ -165,7 +168,7 @@ namespace KoiCardTexTool
         }
 
         /// <summary>读 array 头，返回每个元素的原始字节区间。语义同 <see cref="MapSpans"/>。</summary>
-        public static List<MpSpan> ArraySpans(byte[] b, int payloadOff, out int count, out int headerEnd)
+        internal static List<MpSpan> ArraySpans(CardBuffer b, int payloadOff, out int count, out int headerEnd)
         {
             int p = payloadOff;
             byte c = b[p++];
@@ -176,7 +179,8 @@ namespace KoiCardTexTool
             else throw new InvalidOperationException("不是 msgpack array");
             headerEnd = p;
             count = n;
-            var list = new List<MpSpan>(n);
+            if (n < 0 || n > b.Length - p) throw new InvalidOperationException("Invalid count");
+            var list = new List<MpSpan>(Math.Min(n, 4096));
             for (int i = 0; i < n; i++)
             {
                 int s = p;
@@ -186,7 +190,7 @@ namespace KoiCardTexTool
             return list;
         }
 
-        static ulong U(byte[] b, ref int p, int n)
+        static ulong U(CardBuffer b, ref int p, int n)
         {
             ulong v = 0;
             for (int i = 0; i < n; i++) v = (v << 8) | b[p + i];
@@ -194,34 +198,35 @@ namespace KoiCardTexTool
             return v;
         }
 
-        static string Str(byte[] b, ref int p, int n)
+        static string Str(CardBuffer b, ref int p, int n)
         {
-            var s = Encoding.UTF8.GetString(b, p, n);
+            var s = Encoding.UTF8.GetString(b.Slice(p, n));
             p += n;
             return s;
         }
 
-        static BinRef Bin(byte[] b, ref int p, int n, int hdr)
+        static BinRef Bin(CardBuffer b, ref int p, int n, int hdr)
         {
-            var r = new BinRef { B = b, Off = p, Len = n, HeaderLen = hdr };
+            if (n < 0 || n > b.Length - p) throw new InvalidOperationException("Invalid bin length");
+            var r = new BinRef { B = b.Bytes, Off = p, Len = n, HeaderLen = hdr };
             p += n;
             return r;
         }
 
-        static MArr Arr(byte[] b, ref int p, int n)
+        static MArr Arr(CardBuffer b, ref int p, int depth, int n)
         {
             var a = new MArr();
-            for (int i = 0; i < n; i++) a.Items.Add(Read(b, ref p));
+            for (int i = 0; i < n; i++) a.Items.Add(Read(b, ref p, depth + 1));
             return a;
         }
 
-        static MMap Map(byte[] b, ref int p, int n)
+        static MMap Map(CardBuffer b, ref int p, int depth, int n)
         {
             var m = new MMap();
             for (int i = 0; i < n; i++)
             {
-                m.Keys.Add(Read(b, ref p));
-                m.Vals.Add(Read(b, ref p));
+                m.Keys.Add(Read(b, ref p, depth + 1));
+                m.Vals.Add(Read(b, ref p, depth + 1));
             }
             return m;
         }

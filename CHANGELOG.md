@@ -2,33 +2,90 @@
 
 ## Unreleased
 
-**修复：压缩后的卡里 MaterialEditor 的键名被截断 / Fix: compressed cards had a damaged MaterialEditor key**
+### 编码后误差和压缩明细 / Encoded error and texture details
 
-材质贴图字典小于 64 KB 时，游戏用 bin16（3 字节头）存它，而写回时按固定 5 字节（bin32）头回退，
-把键名 `TextureDictionary` 的最后两个字符 `ry` 覆盖掉了。结果这张卡的扩展数据（KKEx）无法被严格的 msgpack 解析器读取
-（例如 kkloader：`'utf-8' codec can't decode byte ...`）。现在按原头的真实长度（bin8/16/32）回退。
+- 均衡档先用缩放结果筛选颜色贴图，再从实际编码字节复核通过初筛的候选。使用预乘透明度的颜色和透明度通道采样平均绝对误差（MAE），保留源像素的结果按零误差处理。仅通过复核的提升进入原有 25% 预算分配。格式选择仍遵循原设置。
+- 同一张卡的中间尺寸可复用已经解码的位图。每批最多保留 64 MiB 像素数据，按并发卡数分摊。上一尺寸的 PNG 自适应滤波有明显优势时，可对缩小的彩色候选直接打包扫描线。原图无损路径不变。
+- 三个压缩页面可查看本次通过校验的卡片明细。支持切换卡片、按列排序、筛选尺寸有变化的贴图。MAE 仅用于均衡档候选评估，未测显示 —。未读取尺寸时显示 -。节省量只统计当前表格中的贴图。
+- Balanced screens resized colour candidates and verifies sampled premultiplied RGBA error on encoded output before allocating the existing 25% allowance. Source pixels score zero. A bounded per-batch bitmap pool and direct PNG packing for selected downscaled candidates reduce repeated work.
+- Open Texture details on any compression tab to inspect verified results by card. Sort by savings, filter resized textures and review decisions. Missing MAE means no measurement.
 
-When a card's MaterialEditor texture dictionary is under 64 KB, the game stores it with a 3-byte bin16 header, but the
-tool assumed a 5-byte bin32 header when splicing the compressed data back, so the last two characters of the
-`TextureDictionary` key were overwritten. Strict msgpack readers (e.g. kkloader) then fail on the card's extended data.
-The tool now backs up by the real header length (bin8/16/32). Cards compressed by earlier versions stay damaged;
-restoring `ry` (`b1 "TextureDictiona" c6` → `b1 "TextureDictionary" c6`) repairs them.
+### 均衡档的中间分辨率 / Balanced retry resolution
 
-**修复：压缩后卡头里的块大小 / 数据长度不更新 / Fix: block size and data length were not updated**
+- 均衡档根据初选和高分辨率候选的实际编码体积、剩余预算估算中间尺寸。低收益或尺寸接近时保留中点。每张贴图最多试一次中间尺寸，按最终编码字节数决定是否采用。25% 额外贴图预算不变。部分卡会增大。
+- 中间尺寸复用首次分析的颜色和透明度信息。初选已保留源像素时跳过额外编码。日志中 choice=base、full、retry、source 分别表示初选、较大候选、中间尺寸、保留源像素。retryEdge 是计划试算的长边，saved 是相对原贴图节省的字节数。
+- Balanced estimates one intermediate size using measured byte costs and the remaining allowance. Marginal gains and small size gaps retain the midpoint. Final selection uses encoded bytes within the same 25% texture allowance. Some cards may grow.
+- Reuse source analysis for retries and skip further encoding when the baseline retains the original pixels. Logs include the selected option and bytes saved.
 
-压缩会改变最后一个数据块（KKEx）的大小，但卡头里记录的块大小（`lstInfo` 的 `size`）和数据总长度一直是原值。
-现在写出卡片后会同步更新这两个数字（以及排在后面的块的 `pos`；整数需要更宽的编码时卡头长度也一并更新）。认不出布局的卡原样不动。
+### 批量收益预览 / Batch compression preview
 
-Compressing changes the size of the last data block (KKEx), but the block size in the card's `lstInfo` table and
-the overall data length kept their old values, so the card disagreed with its own header. They are now updated
-after the card is written (plus the `pos` of any block behind it, and the header length when an integer needs a
-wider encoding). A card whose layout isn't recognised is written as before.
+- 每张卡读取一次，三档使用同一份输入和设置。仅在本次单卡预览内复用匹配的贴图处理结果，最多保留 32 MiB 编码数据。均衡档继续独立判断误差和体积预算。正式压缩不使用预览缓存。
+- 普通 PNG、无可用贴图或读取失败的卡不会计入节省容量。可打开“未计入明细…”检查文件路径和原因。取消或更改输入后清空试算结果。
+- Each preview reads a card once and reuses matching texture results across modes, with a 32 MiB cap on retained encoded bytes per card. Balanced still evaluates its own error and byte budget. Compression never uses the preview cache.
+- Only cards that finish all three modes count toward savings. Open “Excluded files…” to review paths and reasons. Cancelling or changing input clears results.
 
-**同步更新：删除贴图 / Also applied to texture deletion**
+### 三档收益预览 / Compression preview
 
-「删除选中贴图」同样会改变 KKEx 块大小，现在写出后也同步卡头里的块大小与数据长度。
+- 压缩首页可对一张或全部输入卡试算极致压缩、均衡模式和画质优先，比较输出大小、节省容量与比例。试算会实际编码并校验贴图，不写入输出。点击“应用所选档位”后仍需开始压缩。
+- Compare all three modes on one card or the full input list. Preview encodes and verifies textures without writing cards. Apply the chosen mode and start compression separately.
+- 均衡档复用解码与初选缩放结果，跳过未改善误差的中间尺寸编码。在原有 25% 预算内，联合比较已试算的尺寸组合。超过 128 张候选贴图或 2048 个保留状态时沿用原有收益率分配。
+- Balanced reuses decoded and resized images and skips encoding unsuccessful retries. It compares combinations of measured sizes within the same 25% allowance. Above 128 candidates or 2048 retained states the previous gain-per-byte allocation is used.
 
-Deleting textures also changes the size of the KKEx block, so it now updates the block table and data length in the card header the same way.
+### 均衡档体积预算 / Balanced texture budget
+
+- 均衡档先测量初选尺寸的编码体积。每张卡允许额外使用参与处理的基础贴图字节数的 25%，明确保留的贴图不计入。按预计颜色误差降幅与实际新增字节数之比优先分配。未入选时，若仍有预算，再试初选和候选之间的中间尺寸。相同收益率按原贴图顺序处理。额外编码可能增加耗时和峰值内存。预算仅作用于贴图数据，不限制整个文件大小。
+- Balanced reserves up to 25% of the initial encoded texture bytes for resolution upgrades per card, excluding explicit keep entries. It ranks estimated colour error reduction per additional encoded byte, breaking ties in source order. If space remains, rejected upgrades compete again at an intermediate size. This can increase runtime and memory use. The allowance applies to texture payloads only.
+
+### 均衡档误差复核 / Balanced resolution check
+
+- 均衡档在编码前对缩小后的图像分层采样。颜色按预乘透明度计算，法线等数据贴图保留初选尺寸。平均绝对误差达到 2（量程 0–255）时，额外试算一次，颜色长边尝试加倍。试算长边最多 2048 像素且不超过原图。误差同时降低至少 0.5 和 14% 才采用。此上限只适用于额外试算。固定尺寸、极致和画质优先策略保持不变。
+- Balanced samples resized pixels before encoding, using premultiplied colour, leaving data maps at their initial size. For MAE ≥ 2 on a 0–255 scale, one trial doubles the colour edge, capped at 2048 and source size. The trial must improve MAE by at least 0.5 and 14%. Other presets are unchanged.
+
+### 自适应分辨率 / Adaptive resolution
+
+- 压缩首页提供极致压缩、均衡模式和画质优先。默认关闭。compress 和 batch 可用 `adaptive=compact|balanced|quality`，旧参数 `1` 对应画质优先，`0` 关闭。启用后尺寸上限作为基准。极致压缩对密集透明边缘提高至 1.5 倍，均衡模式初选可提高至 2 倍，画质优先可提高至 4 倍。均衡和画质优先还可为高压缩率 PNG 保留原尺寸。严格限尺寸时请同时关闭自适应与独占保护。
+- Select a preset on the compression tab or pass `adaptive=compact|balanced|quality` to compress or batch. Off by default. Legacy 1 selects quality and 0 disables adaptation. Compact allows 1.5× for frequent alpha edges, balanced initially allows 2× and quality allows 4×. Balanced and quality can also keep highly compressible PNGs at source resolution. Disable both adaptive and exclusive protection for strict limits.
+
+### 批量内存与降噪 / Batch memory and denoising
+
+- 界面和命令行批量压缩会根据可用内存与卡片大小调整并发。jobs 和 texjobs 仍是上限。单张超大卡会单独处理，仍需足够内存。
+- 可选的保边降噪复用三个浮点缓冲区，默认设置不变。
+- GUI and CLI batch compression adjust concurrency to available memory and card size. jobs and texjobs remain upper bounds. Oversized cards run alone and still require enough memory.
+- Optional guided denoising reuses three floating-point buffers. Defaults are unchanged.
+
+### 图像内存与单卡检查 / Image memory and card inspection
+
+- 直接从卡片中的贴图范围解码 PNG 和 JPEG，减少 PNG 重压缩时的临时副本。明确指定 JPEG 时跳过不需要的 PNG 编码。解码计时现包含图片加载。
+- 在压缩页点击“检查卡片…”，选择或拖入一张 PNG。仅当服装卡符合长度修复条件时才能另存新文件，保存前会重新检查原卡。
+- Decode PNG and JPEG textures from their ranges in the card and reduce temporary PNG buffers. Skip unused PNG encoding for explicit JPEG output. Decode timing now includes image loading.
+- Choose or drop one PNG in the card inspector on the compression tab. Eligible coordinate cards are checked again before saving a length correction to a new file.
+
+### 大卡压缩与旧卡检查 / Streaming and diagnostics
+
+- 压缩时分段写入临时文件，逐段比对并重新解析通过后才替换目标。贴图规则、编码和调度分别处理。
+- 新增只读检查命令 `check`。`repair-length` 仅在确认服装卡 KKEx v3 声明过长且实际数据通过结构检查时另存新副本。不会覆盖已有文件或恢复缺失的数据。
+- Stream compressed cards to a temporary file, compare the bytes and reparse the result before replacing the destination. Separate texture rules, encoding and scheduling.
+- Use `check` to inspect a card. Use `repair-length` to save a new copy of a supported coordinate card with an overstated KKEx v3 length. This cannot recover missing data or overwrite an existing file.
+
+### 任务隔离与兼容性 / Processing and compatibility
+
+- 按批次固定压缩选项，三个页面可分别取消。修正并行处理时的贴图统计与取消后的结果汇总。
+- 卡片、贴图及 PNG 行滤波共用任务并发预算。命令行压缩和批处理支持 `texjobs=N`，优先于 `KOITEX_TEXJOBS`。并发参数为上限，实际值受处理器和内存估算限制。
+- 仅处理已验证的 KKEx v3，拒绝改写块表有空隙或数据长度异常的卡片。
+
+- Freeze processing settings per run and handle cancellation separately on each page. Correct per-card metrics and batch results after cancellation.
+- Share a worker budget across cards, textures and PNG filtering. For compress and batch, `texjobs=N` takes precedence over `KOITEX_TEXJOBS`. Worker counts are upper bounds subject to CPU and estimated memory limits.
+- Reject unsupported KKEx versions and inconsistent block layouts before rewriting a card.
+
+### 卡片写回与数据保护 / Card integrity
+
+- 感谢 @RedDeadDepresso 在 [#1](https://github.com/EeEeX4/koikatsu-card-texture-tool/pull/1) 修复了短二进制头破坏贴图字典键名的问题，并同步了人物卡块表长度。
+- 压缩和删除按插件定位 MaterialEditor，更新人物卡块表或服装卡 KKEx 长度。无法确认结构时停止写入。旧版损坏的卡请从原始备份重新处理。
+- 压缩默认拒绝覆盖输入卡，先校验再替换目标。修复取消、共享规则及单贴图预设丢失放大选项的问题。平铺导出文件名加上来源卡名。
+
+- Thanks to @RedDeadDepresso for fixing short binary headers and character card block lengths in [#1](https://github.com/EeEeX4/koikatsu-card-texture-tool/pull/1).
+- Compression and deletion target MaterialEditor within KKEx and update character or coordinate lengths. Unrecognized layouts are rejected. Reprocess damaged cards from an untouched backup.
+- Compression protects the source and verifies output before replacement. Fixed cancellation and upscaling overrides. Flat exports include the source card name.
 
 ## 1.2.0
 

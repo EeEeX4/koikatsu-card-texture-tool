@@ -83,7 +83,7 @@ namespace KoiCardTexTool.Tests
             {
                 hdr.Add(0x84);
                 hdr.AddRange(Str("name")); hdr.AddRange(Str(blk.Key));
-                hdr.AddRange(Str("version")); hdr.AddRange(Str("0.0.0"));
+                hdr.AddRange(Str("version")); hdr.AddRange(Str(blk.Key == "KKEx" ? "3" : "0.0.0"));
                 hdr.AddRange(Str("pos")); hdr.AddRange(UInt(pos));
                 hdr.AddRange(Str("size")); hdr.AddRange(UInt(blk.Value.Length));
                 data.AddRange(blk.Value);
@@ -91,7 +91,9 @@ namespace KoiCardTexTool.Tests
             }
             var o = new List<byte>(Png());
             o.AddRange(BitConverter.GetBytes(100));          // product number
-            o.AddRange(Str("tag")); o.AddRange(Str("0.0.0"));
+            var tag = Encoding.UTF8.GetBytes("【KoiKatuChara】");
+            o.Add((byte)tag.Length); o.AddRange(tag);
+            o.Add(5); o.AddRange(Encoding.UTF8.GetBytes("0.0.0"));
             o.AddRange(BitConverter.GetBytes(4)); o.AddRange(new byte[] { 1, 2, 3, 4 });   // face image
             o.AddRange(BitConverter.GetBytes(hdr.Count)); o.AddRange(hdr);
             o.AddRange(BitConverter.GetBytes((long)data.Count)); o.AddRange(data);

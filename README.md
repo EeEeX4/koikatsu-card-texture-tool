@@ -81,7 +81,7 @@
 KoiCardTexTool.exe scan     card.png                     :: 看卡片里有哪些贴图
 KoiCardTexTool.exe parts    card.png                     :: 列出每个部位的贴图
 KoiCardTexTool.exe compress in.png out.png 1024          :: 压一张（最大边 1024）
-KoiCardTexTool.exe compress in.png out.png 0             :: 只做无损再压缩（不缩放）
+KoiCardTexTool.exe compress in.png out.png 0             :: 基本无损压缩（不缩放）
 KoiCardTexTool.exe batch    D:\cards D:\out 1024 auto 90 :: 批量
 KoiCardTexTool.exe batch    D:\cards preset=my.json      :: 套用预设批量
 KoiCardTexTool.exe extract  card.png D:\tex              :: 导出贴图 + manifest.csv
@@ -153,7 +153,7 @@ CLI:
 ```bat
 KoiCardTexTool.exe scan     card.png
 KoiCardTexTool.exe compress in.png out.png 1024      :: max edge 1024
-KoiCardTexTool.exe compress in.png out.png 0         :: lossless only (no resizing)
+KoiCardTexTool.exe compress in.png out.png 0         :: near-lossless compression (no resizing)
 KoiCardTexTool.exe batch    D:\cards D:\out 1024 auto 90
 KoiCardTexTool.exe extract  card.png D:\tex              :: textures + manifest.csv
 KoiCardTexTool.exe extract  D:\cards purpose=clothes     :: clothes only (accessory / body / orphan too)

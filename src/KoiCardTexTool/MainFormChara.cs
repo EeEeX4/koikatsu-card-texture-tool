@@ -488,7 +488,7 @@ namespace KoiCardTexTool
                                              Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };   // v1.1.3：同第 2 页
             MakeMainButton(btnG3Run, "▶  压缩人物卡", Font);        // 与第 1 页「开始压缩」同一套样式
             btnG3Run.Click += delegate { G3Run(); };
-            btnG3Cancel.Click += delegate { cancelFlag = true; lblG3Status.Text = "正在取消…"; };
+            btnG3Cancel.Click += delegate { cancelChara = true; lblG3Status.Text = "正在取消…"; };
             var bSave = new Button { Text = "保存预设…", AutoSize = true };
             bSave.Click += delegate { G3SavePreset(); };
             var bLoadP = new Button { Text = "读取预设…", AutoSize = true };
@@ -501,7 +501,7 @@ namespace KoiCardTexTool
                 if (Directory.Exists(txtG3Out.Text.Trim()))
                     System.Diagnostics.Process.Start("explorer.exe", txtG3Out.Text.Trim());
             };
-            pAct.Controls.Add(btnG3Run); pAct.Controls.Add(btnG3Cancel);
+            pAct.Controls.Add(btnG3Run); pAct.Controls.Add(btnG3Cancel); pAct.Controls.Add(DetailButton(3));
             pAct.Controls.Add(bSave); pAct.Controls.Add(bLoadP); pAct.Controls.Add(bPfDir);
             // v2.38：记住/恢复列宽，放在「打开输出目录」旁边
             var bColSave3 = new Button { Text = "记住列宽", AutoSize = true };
@@ -569,6 +569,7 @@ namespace KoiCardTexTool
         /// 需要一次压很多张就用第 1 页的批量压缩。</summary>
         void G3Load()
         {
+            if (btnG3Cancel.Enabled) return;
             if (g3Cards.Count == 0)
             {
                 string p = txtG3Card.Text.Trim();
@@ -583,6 +584,7 @@ namespace KoiCardTexTool
             }
             logG3.Clear();
             Busy3(true);
+            cancelChara = false;
             g3Loading = true;
             lblG3Status.Text = "正在读取…（大卡要几秒；界面不会卡住）";
             Log3(L.F("正在读取：{0}", Path.GetFileName(g3Cards[0])));
@@ -602,6 +604,7 @@ namespace KoiCardTexTool
         {
             g3Loading = false;
             Busy3(false);
+            if (cancelChara) { lblG3Status.Text = RepackResult.RcText(5); return; }
             if (err != null) { lblG3Status.Text = "读取失败：" + err; Log3("[X] " + err); return; }
             ps3 = r;
             if (ps3 == null) { lblG3Status.Text = "读取失败"; return; }
@@ -1010,7 +1013,7 @@ namespace KoiCardTexTool
             }
             foreach (var kv in texOv3)
             {
-                var pt = new TexTool.PresetTex { Id = kv.Key, Rule = kv.Value };
+                var pt = new TexTool.PresetTex { Id = kv.Key, Rule = kv.Value.Clone() };
                 if (ps3 != null)
                     foreach (var tx in ps3.All)
                         if (tx.Id != null && tx.Id.ToString() == kv.Key) pt.Sigs = new List<string>(tx.Sigs);
@@ -1090,6 +1093,7 @@ namespace KoiCardTexTool
         /// <summary>压缩：对 g3Cards 里的每张卡套用当前设置。</summary>
         void G3Run()
         {
+            if (btnG3Cancel.Enabled) return;
             if (ps3 == null) { MessageBox.Show(L.Tr("请先「② 读取」一张人物卡。")); return; }
             var rules = G3Rules();
             if (rules.Count == 0) { MessageBox.Show(L.Tr("一个「组·部位」都没勾。")); return; }
@@ -1101,6 +1105,7 @@ namespace KoiCardTexTool
             catch (Exception ex) { MessageBox.Show(L.Tr("输出目录建不出来：\n") + od + "\n" + ex.Message); return; }
             var cards = new List<string>(g3Cards);
             var pf = G3BuildPreset();
+            var options = new ProcessingOptions();
             bool overwrite = chkG3Overwrite.Checked; const bool protect = protectAlphaCompat;
             int quality = (int)numG3Quality.Value;
             string suffix = txtG3Suffix.Text;
@@ -1108,8 +1113,9 @@ namespace KoiCardTexTool
             Log3("输出目录: " + od);
             Log3(L.F("{0} 张人物卡；勾选的「组·部位」{1} 个，单张贴图指定 {2} 张",
                 cards.Count, rules.Count, texOv3.Count));
+            ClearDetails(3);
             Busy3(true);
-            cancelFlag = false;
+            cancelChara = false;
             var th = new System.Threading.Thread(delegate ()
             {
                 long before = 0, after = 0;
@@ -1119,9 +1125,12 @@ namespace KoiCardTexTool
                 var partList = new List<string>();
                 try
                 {
+                    if (overwrite)
+                        CardOutput.CheckBatch(cards, cards.ConvertAll(c =>
+                            Path.Combine(od, Path.GetFileNameWithoutExtension(c) + suffix + ".png")));
                     for (int i = 0; i < cards.Count; i++)
                     {
-                        if (cancelFlag) break;
+                        if (cancelChara) break;
                         string fn = Path.GetFileName(cards[i]);
                         string stem = Path.GetFileNameWithoutExtension(cards[i]);
                         string dst = Path.Combine(od, stem + suffix + ".png");
@@ -1137,11 +1146,11 @@ namespace KoiCardTexTool
                         RepackResult r;
                         try
                         {
-                            r = TexTool.Repack(cards[i], dst, null, 1024, "auto", quality, 1024, null, protect,
-                                               rules, pf,
+                            r = TexTool.Repack(options, cards[i], dst, null, 1024, "auto", quality, 1024, null, protect,
+                                               rules, pf, 0,
                                                delegate (string s) { Post("log3", s); },
                                                delegate (int d, int tt) { Post("progress3", d, tt); },
-                                               delegate { return cancelFlag; });
+                                               delegate { return cancelChara; });
                         }
                         catch (Exception ex)
                         {
@@ -1149,6 +1158,7 @@ namespace KoiCardTexTool
                             failList.Add(fn + " —— " + ex.Message);
                             continue;
                         }
+                        if (r.Rc == 5) { cancelChara = true; break; }
                         foreach (var sk in r.Skipped) partList.Add(fn + ": " + sk);
                         if (r.Rc == 3 || r.Rc == 6)
                         {
@@ -1167,7 +1177,8 @@ namespace KoiCardTexTool
                         }
                         Post("log3", "  …已写出，正在校验结构");
                         string msg;
-                        bool ok = TexTool.QuickVerify(dst, out msg);
+                        bool ok = r.Verified(out msg);
+                        if (ok) PublishDetails(3, cards[i], r);
                         Post("log3", "  …校验完成");
                         if (!ok) { nFail++; failList.Add(fn + " —— 产出校验失败: " + msg); Post("log3", "[X] 校验失败: " + msg); continue; }
                         if (r.Copied) { nCopy++; Post("log3", "[复制] " + fn + " —— 处理不了，已原样复制到输出目录"); continue; }
@@ -1179,7 +1190,9 @@ namespace KoiCardTexTool
                     TexTool.PrintSummary(delegate (string s) { Post("log3", s); }, nOk, skipList.Count, nFail,
                         before, after, skipList, failList, partList);
                     if (nCopy > 0) Post("log3", L.F("另有 {0} 张处理不了的卡原样复制到输出目录（未压缩，体积不变）。", nCopy));
-                    string sum = L.F("人物卡完成：成功 {0} 张，跳过 {1} 张，原样复制 {2} 张，失败 {3} 张；{4} -> {5}（{6:0.0}%）",
+                    string sum = cancelChara
+                        ? L.F("已取消。完成 {0} 张，失败 {1} 张。", nOk, nFail)
+                        : L.F("人物卡完成：成功 {0} 张，跳过 {1} 张，原样复制 {2} 张，失败 {3} 张；{4} -> {5}（{6:0.0}%）",
                         nOk, skipList.Count, nCopy, nFail, TexTool.Human(before), TexTool.Human(after),
                         before > 0 ? 100.0 * after / before : 0);
                     Post("log3", sum);

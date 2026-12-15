@@ -17,6 +17,38 @@ namespace KoiCardTexTool
     /// 实测同一张 2048² 贴图能差 5%~25%（彩色贴图），而这是**无损**的。</summary>
     static class PngEnc
     {
+        // Fresh colour candidates only. Never use for lossless source optimization.
+        // Convert BGR(A) scanlines directly instead of encoding and inflating a temporary PNG.
+        internal static unsafe byte[] PackCandidate(Bitmap image, int workers, TextureMetrics metrics)
+        {
+            int w = image.Width, h = image.Height;
+            int channels = image.PixelFormat switch
+            {
+                PixelFormat.Format32bppArgb => 4,
+                PixelFormat.Format24bppRgb => 3,
+                _ => throw new ArgumentException(nameof(image))
+            };
+            var lines = new byte[checked(w * h * channels)];
+            var data = image.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, image.PixelFormat);
+            try
+            {
+                int i = 0;
+                for (int y = 0; y < h; y++)
+                {
+                    byte* pixel = (byte*)data.Scan0 + y * data.Stride;
+                    for (int x = 0; x < w; x++, pixel += channels)
+                    {
+                        lines[i++] = pixel[2];
+                        lines[i++] = pixel[1];
+                        lines[i++] = pixel[0];
+                        if (channels == 4) lines[i++] = pixel[3];
+                    }
+                }
+            }
+            finally { image.UnlockBits(data); }
+            return Pack(lines, w, h, channels, (byte)(channels == 4 ? 6 : 2), Array.Empty<byte>(), workers, metrics);
+        }
+
         /// <summary>只做 **RGB / RGBA** 两种颜色类型（通道语义与 GDI+ 完全一致、像素逐位无损）；
         /// 灰度/调色板那条老路仍交给 GDI+（游戏里已验证过）。
         /// 非 24/32 位位图（例如 8bppIndexed）返回 null，调用方继续用 GDI+。</summary>
@@ -36,36 +68,39 @@ namespace KoiCardTexTool
         /// 那就不是无损了。走扫描线则完全没有像素层面的解释，天然无损。
         ///
         /// 失败（隔行扫描 / 位深不认识 / 数据异常）返回 null，调用方继续用原 PNG。</summary>
-        public static byte[] Recompress(byte[] png, bool allowGrayAlpha, out string kind)
+        public static byte[] Recompress(ReadOnlySpan<byte> png, bool allowGrayAlpha, out string kind, int rowWorkers = 0, TextureMetrics metrics = null)
         {
             kind = "";
             try
             {
-                NRecomp++;
-                if (png == null || png.Length < 8 + 25) return null;
+                metrics ??= new TextureMetrics();
+                metrics.NRecomp++;
+                if (png.Length < 8 + 25) return null;
                 for (int i = 0; i < 8; i++) if (png[i] != Card.PngMagic[i]) return null;
 
                 int w = 0, h = 0, bitDepth = 0, colorType = 0, interlace = 0;
                 var keep = new MemoryStream();          // IHDR + 其它非 IDAT 块（PLTE/tRNS/gAMA…）按原顺序保留
                 var idat = new MemoryStream();
                 int p = 8;
-                while (p + 8 <= png.Length)
+                bool ended = false;
+                while (p <= png.Length - 12)
                 {
                     int len = (png[p] << 24) | (png[p + 1] << 16) | (png[p + 2] << 8) | png[p + 3];
-                    if (len < 0 || p + 12 + len > png.Length) return null;
-                    string type = Encoding.ASCII.GetString(png, p + 4, 4);
+                    if (len < 0 || len > png.Length - p - 12) return null;
+                    string type = Encoding.ASCII.GetString(png.Slice(p + 4, 4));
                     if (type == "IHDR")
                     {
+                        if (p != 8 || len != 13) return null;
                         w = (png[p + 8] << 24) | (png[p + 9] << 16) | (png[p + 10] << 8) | png[p + 11];
                         h = (png[p + 12] << 24) | (png[p + 13] << 16) | (png[p + 14] << 8) | png[p + 15];
                         bitDepth = png[p + 16]; colorType = png[p + 17]; interlace = png[p + 18];
                     }
-                    if (type == "IDAT") idat.Write(png, p + 8, len);
-                    else if (type != "IEND") { keep.Write(png, p, len + 12); }
+                    if (type == "IDAT") idat.Write(png.Slice(p + 8, len));
+                    else if (type != "IEND") { keep.Write(png.Slice(p, len + 12)); }
                     p += 12 + len;
-                    if (type == "IEND") break;
+                    if (type == "IEND") { ended = len == 0; break; }
                 }
-                if (w <= 0 || h <= 0 || bitDepth != 8 || interlace != 0) return null;
+                if (!ended || w <= 0 || h <= 0 || bitDepth != 8 || interlace != 0) return null;
 
                 int chans;
                 switch (colorType)
@@ -78,17 +113,17 @@ namespace KoiCardTexTool
                     default: return null;              // 16 位 / 不认识的类型不动
                 }
 
-                byte[] z = idat.ToArray();
-                if (z.Length < 6) return null;
-                int stride = w * chans;
+                int compressedLength = checked((int)idat.Length);
+                if (compressedLength < 6) return null;
+                int stride = checked(w * chans);
                 // 反滤波 → 原始字节。**逐行流式**：不再把整幅 inflate 结果 raw((stride+1)*h)
                 // 和 MemoryStream 的翻倍缓冲一起留在内存里（8192² RGBA 一份就是 268 MB，
                 // 峰值内存实测 2.7 GB/卡，并行化的拦路虎就是这个）。
                 var swI = System.Diagnostics.Stopwatch.StartNew();
                 var swF = System.Diagnostics.Stopwatch.StartNew();
-                var lines = new byte[h * stride];
+                var lines = new byte[checked(h * stride)];
                 var rb = new byte[stride + 1];
-                using (var ms = new MemoryStream(z, 2, z.Length - 6))     // 跳过 2 字节 zlib 头 / 尾部 adler32
+                using (var ms = new MemoryStream(idat.GetBuffer(), 2, compressedLength - 6, false))     // 跳过 2 字节 zlib 头 / 尾部 adler32
                 using (var ds = new DeflateStream(ms, CompressionMode.Decompress))
                 {
                     for (int y = 0; y < h; y++)
@@ -119,8 +154,8 @@ namespace KoiCardTexTool
                     }
                     if (ds.ReadByte() >= 0) return null;                  // 数据比声明的长 → 也不认
                 }
-                TInflate += swI.Elapsed.TotalMilliseconds;
-                TFilter += swF.Elapsed.TotalMilliseconds;
+                metrics.TInflate += swI.Elapsed.TotalMilliseconds;
+                metrics.TFilter += swF.Elapsed.TotalMilliseconds;
 
                 // ---- 灰度优先 ----
                 // 只有"每个像素 R==G==B"才允许降通道，而这种情况下降成灰度**信息量完全相同、
@@ -133,21 +168,21 @@ namespace KoiCardTexTool
                     byte[] conv = TryGray(lines, w, h, chans, colorType, out nch, out ntype, out tag);
                     if (conv != null)
                     {
-                        byte[] gray = Pack(conv, w, h, nch, ntype, keep.ToArray(), png, out _);
+                        byte[] gray = Pack(conv, w, h, nch, ntype, keep.ToArray(), rowWorkers, metrics);
                         if (gray.Length < png.Length)
                         {
                             kind = tag;
-                            GraySkippedColor++;
+                            metrics.GraySkippedColor++;
                             return gray;                       // 灰度版已经赢了，彩色版不用算
                         }
                         // 灰度版没能比原图更小 → 退回旧行为，把彩色版也算出来比一比（保证结果与旧版一致）
-                        byte[] col = Pack(lines, w, h, chans, (byte)colorType, keep.ToArray(), png, out _);
+                        byte[] col = Pack(lines, w, h, chans, (byte)colorType, keep.ToArray(), rowWorkers, metrics);
                         if (col.Length < gray.Length) return col;
                         kind = tag;
                         return gray;
                     }
                 }
-                return Pack(lines, w, h, chans, (byte)colorType, keep.ToArray(), png, out _);
+                return Pack(lines, w, h, chans, (byte)colorType, keep.ToArray(), rowWorkers, metrics);
             }
             catch { return null; }
         }
@@ -266,9 +301,10 @@ namespace KoiCardTexTool
         /// **流式**：逐行"挑滤波表 → 写进 DeflateStream"，不再先攒出整幅滤波结果 rows((stride+1)*h)。
         /// 8192² RGBA 的 rows 就是 268 MB —— 去掉它对峰值内存影响最大，而 deflate 的输出与
         /// "一次性压一大块"完全相同（zlib 的输出只取决于输入字节序列与档位，与喂入的分块无关）。</summary>
-        static byte[] Pack(byte[] lines, int w, int h, int chans, byte colorType, byte[] keepBytes, byte[] origPng, out int idatLen)
+        static byte[] Pack(byte[] lines, int w, int h, int chans, byte colorType, byte[] keepBytes,
+                           int rowWorkers, TextureMetrics metrics)
         {
-            NPack++;
+            metrics.NPack++;
             int stride = w * chans;
             int rowLen = stride + 1;
             // 分块：块内并行挑滤波表，块整块喂给 deflate。
@@ -276,10 +312,24 @@ namespace KoiCardTexTool
             // 而不是整幅 rows((stride+1)*h)。deflate 收到的仍是一条连续流，输出与一次性压完全一致。
             int per = (int)Math.Max(1, Math.Min(h, BlockBytes / Math.Max(1, rowLen)));
             var buf = new byte[rowLen * per];
-            var comp = new MemoryStream();
+            using var comp = new MemoryStream();
+            comp.Write(Card.PngMagic);
+            Chunk(comp, "IHDR", BuildIhdr(w, h, 8, colorType));
+            int q = 0;
+            while (q + 8 <= keepBytes.Length)      // 原样搬 PLTE/tRNS/gAMA… 等（IHDR 由我们重写）
+            {
+                int len = (keepBytes[q] << 24) | (keepBytes[q + 1] << 16) | (keepBytes[q + 2] << 8) | keepBytes[q + 3];
+                string type = Encoding.ASCII.GetString(keepBytes, q + 4, 4);
+                // tRNS 只对 0/2/3 号颜色类型合法；降通道成 4/0 号时必须丢掉它
+                bool trnsOK = colorType == 0 || colorType == 2 || colorType == 3;
+                if (type != "IHDR" && !(type == "tRNS" && !trnsOK)) comp.Write(keepBytes, q, len + 12);
+                q += 12 + len;
+            }
+            int idatStart = checked((int)comp.Position);
+            comp.Write(new byte[] { 0, 0, 0, 0, (byte)'I', (byte)'D', (byte)'A', (byte)'T', 0x78, 0xda });
             DeflateStream ds = null;
             uint adA = 1, adB = 0;
-            int nth = ParThreads;
+            int nth = rowWorkers > 0 ? rowWorkers : ParThreads;
             for (int y0 = 0; y0 < h; y0 += per)
             {
                 int n = Math.Min(per, h - y0);
@@ -295,46 +345,32 @@ namespace KoiCardTexTool
                 {
                     for (int i = 0; i < n; i++) FilterRow(lines, buf, i * rowLen, stride, chans, y0 + i);
                 }
-                TFilter += swF.Elapsed.TotalMilliseconds;
+                metrics.TFilter += swF.Elapsed.TotalMilliseconds;
                 var swD = System.Diagnostics.Stopwatch.StartNew();
                 if (ds == null) ds = new DeflateStream(comp, Level(), true);
                 ds.Write(buf, 0, n * rowLen);
-                TDeflate += swD.Elapsed.TotalMilliseconds;
+                metrics.TDeflate += swD.Elapsed.TotalMilliseconds;
                 int lim = n * rowLen;
                 for (int i = 0; i < lim; i++)                     // Adler-32（对 deflate 的输入求）
                 { adA = (adA + buf[i]) % 65521; adB = (adB + adA) % 65521; }
             }
             if (ds != null) ds.Dispose();
-            TDeflateBytes += (long)rowLen * h;
-            byte[] nz = ZlibWrap(comp.ToArray(), adA, adB);
-            idatLen = nz.Length;
-            var ms2 = new MemoryStream();
-            ms2.Write(origPng, 0, 8);
-            Chunk(ms2, "IHDR", BuildIhdr(w, h, 8, colorType));
-            int q = 0;
-            while (q + 8 <= keepBytes.Length)      // 原样搬 PLTE/tRNS/gAMA… 等（IHDR 由我们重写）
-            {
-                int len = (keepBytes[q] << 24) | (keepBytes[q + 1] << 16) | (keepBytes[q + 2] << 8) | keepBytes[q + 3];
-                string type = Encoding.ASCII.GetString(keepBytes, q + 4, 4);
-                // tRNS 只对 0/2/3 号颜色类型合法；降通道成 4/0 号时必须丢掉它
-                bool trnsOK = colorType == 0 || colorType == 2 || colorType == 3;
-                if (type != "IHDR" && !(type == "tRNS" && !trnsOK)) ms2.Write(keepBytes, q, len + 12);
-                q += 12 + len;
-            }
-            Chunk(ms2, "IDAT", nz);
-            Chunk(ms2, "IEND", new byte[0]);
-            return ms2.ToArray();
-        }
-
-        /// <summary>给一段裸 deflate 数据套上 zlib 头（0x78 0xDA）与 Adler-32 尾巴。</summary>
-        static byte[] ZlibWrap(byte[] def, uint adA, uint adB)
-        {
-            var ms = new MemoryStream();
-            ms.WriteByte(0x78); ms.WriteByte(0xDA);
-            ms.Write(def, 0, def.Length);
-            uint ad = (adB << 16) | adA;
-            ms.WriteByte((byte)(ad >> 24)); ms.WriteByte((byte)(ad >> 16)); ms.WriteByte((byte)(ad >> 8)); ms.WriteByte((byte)ad);
-            return ms.ToArray();
+            metrics.TDeflateBytes += (long)rowLen * h;
+            // Backfill the length and CRC directly in the final stream. No second zlib container.
+            Span<byte> adler = stackalloc byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(adler, (adB << 16) | adA);
+            comp.Write(adler);
+            int end = checked((int)comp.Position);
+            byte[] encoded = comp.GetBuffer();
+            WriteBE(encoded, idatStart, end - idatStart - 8);
+            uint crc = 0xffffffffu;
+            for (int i = idatStart + 4; i < end; i++)
+                crc = CrcTable[(crc ^ encoded[i]) & 255] ^ (crc >> 8);
+            var checksum = new byte[4];
+            WriteBig(checksum, ~crc);
+            comp.Write(checksum);
+            Chunk(comp, "IEND", Array.Empty<byte>());
+            return comp.ToArray();
         }
 
         /// <summary>把 stream 读满 buf（DeflateStream.Read 可能只给一部分）。读不满返回 false。</summary>
@@ -476,12 +512,6 @@ namespace KoiCardTexTool
             if (e == "none") return CompressionLevel.NoCompression;
             return CompressionLevel.Optimal;                           // = zlib 6
         }
-        /// <summary>诊断计数（KOITEX_TIME=1 时打印）：Recompress 调用次数、Pack 次数、各阶段耗时。</summary>
-        public static int NRecomp, NPack;
-        public static double TInflate, TFilter, TDeflate;
-        /// <summary>送进 deflate 的扫描线总字节数；以及"灰度优先"救回来的次数（省掉整轮彩色版）。</summary>
-        public static long TDeflateBytes;
-        public static int GraySkippedColor;
         /// <summary>实验项：把「每个像素 R==G==B」的贴图存成灰度 / 灰度+alpha（2 或 1 通道，无损但游戏兼容性待验证）。
         /// 界面勾选框 / 命令行 pnga=1。</summary>
         public static bool UseGrayAlpha = true;   // 2.8 起默认开（用户实测游戏加载正常）

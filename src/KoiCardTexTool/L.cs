@@ -374,7 +374,7 @@ namespace KoiCardTexTool
             // 注意要把 Form 也算进来：窗体自己的标题也是 Text（第一版漏了它，
             // 结果界面全英文了、标题栏还是中文）。
             if (c is Form || c is TabControl || c is TabPage || c is GroupBox || c is Label || c is Button ||
-                c is CheckBox || c is RadioButton || c is LinkLabel || c is ToolStripItem)
+                c is CheckBox || c is RadioButton || c is LinkLabel)
             {
                 // 英文/日文比中文宽：按钮、勾选框、单选按钮在换文字之前必须先打开 AutoSize，
                 // 否则宽度会停在中文时的值 → 文案被切掉（实测单选 112 需要 / 104 实际、勾选框 135/104）。
@@ -1133,10 +1133,8 @@ namespace KoiCardTexTool
                 "読み込みました：");
             Add("已读取：{0} 张贴图 / {1} 个「组·部位」条目", "Loaded: {0} textures / {1} \"group·part\" entries",
                 "読み込みました：{0} 枚のテクスチャ / {1} 件の「グループ・部位」");
-            Add("并行处理 {0} 张卡：{1} 路（内存不够可设环境变量 KOITEX_JOBS=2）", "Processing {0} cards in parallel: {1} workers (if memory is short, set env var KOITEX_JOBS=2)",
-                "{0} 枚のカードを並列処理：{1} 並列（メモリが足りない場合は環境変数 KOITEX_JOBS=2 を設定）");
-            Add("并行处理：{0} 路（jobs=N 可改；每路约需 0.5~1.5 GB 内存）", "Parallel: {0} workers (change with jobs=N; about 0.5~1.5 GB memory each)",
-                "並列処理：{0} 並列（jobs=N で変更可、1 並列あたり約 0.5~1.5 GB のメモリが必要）");
+            Add("处理 {0} 张卡，最多 {1} 路并行，按可用内存调整。", "Processing {0} cards with up to {1} workers, subject to available memory.", "{0} 枚のカードを空きメモリに応じて最大 {1} 枚ずつ処理します。");
+            Add("最多并行处理 {0} 张卡，按可用内存调整。可通过 jobs=N 限制并发。", "Up to {0} cards at a time, subject to available memory. Set jobs=N to limit concurrency.", "空きメモリに応じて最大 {0} 枚ずつ処理します。jobs=N で上限を指定できます。");
             Add("彩色核={0} 细节保护={1} 勾选={2}/{3}/{4} 可用={5}/{6}/{7}", "Color kernel={0} Detail protect={1} Checked={2}/{3}/{4} Available={5}/{6}/{7}",
                 "カラーカーネル={0} ディテール保護={1} チェック={2}/{3}/{4} 使用可={5}/{6}/{7}");
             Add("总 {0}ms（其中整文件键扫描 {1} 次 / {2}ms）", "Total {0}ms (whole-file key scans {1} / {2}ms)",
@@ -1611,6 +1609,83 @@ namespace KoiCardTexTool
             Add("警告：", "Warning: ", "警告：");
             // ---- v1.2.1：全选 / 文件夹导出 ----
             Add("全选", "Select all", "すべて選択");
+            Add("解码失败，保留原图", "Decode failed, kept original", "復号失敗のため維持");
+            Add("不支持的格式", "Unsupported format", "未対応の形式");
+            Add("压缩明细…", "Texture details…", "圧縮の詳細…");
+            Add("上次压缩明细", "Last compression · Texture details", "前回の圧縮の詳細");
+            Add("仅看尺寸变化", "Resized only", "サイズ変更のみ");
+            Add("MAE 越低越接近原图，— 表示未测。体积仅统计表中贴图。", "Lower MAE is closer to the source. — indicates no measurement. Totals cover visible textures.", "MAE が小さいほど原画に近く、— は未測定です。合計は表示中のテクスチャのみ。");
+            Add("贴图类别", "Class", "種類");
+            Add("输出尺寸", "Output size", "出力サイズ");
+            Add("输出格式", "Format", "出力形式");
+            Add("原始 B", "Input B", "元 B");
+            Add("输出 B", "Output B", "出力 B");
+            Add("节省 B", "Saved B", "削減 B");
+            Add("处理依据", "Decision", "選択理由");
+            Add("材质属性", "Properties", "プロパティ");
+            Add("预算分配后保留初选", "Baseline within budget", "予算内で初期値を維持");
+            Add("采用较大候选", "Larger candidate", "高解像度を採用");
+            Add("采用中间尺寸", "Intermediate size", "中間サイズを採用");
+            Add("编码后收益不足", "Low encoded gain", "符号化後の改善が小さい");
+            Add("保留源像素", "Source pixels", "元の画素を維持");
+            Add("按规则保留", "Kept by rule", "設定により維持");
+            Add("沿用原数据", "Original bytes", "元データを使用");
+            Add("按设置处理", "Configured settings", "設定どおり");
+            Add("显示 {0} 张贴图    {1} → {2}    节省 {3} B", "{0} textures    {1} → {2}    Saved {3} B", "{0} 枚    {1} → {2}    削減 {3} B");
+            Add("未计入明细…", "Excluded files…", "対象外の詳細…");
+            Add("未计入的文件", "Excluded files", "対象外のファイル");
+            Add("已计入 {0}/{1} 张 · 原卡合计 {2} · 未计入 {3} 张", "Included {0}/{1} · Original {2} · Excluded {3}", "集計 {0}/{1} 枚 · 元の合計 {2} · 対象外 {3} 枚");
+            Add("收益预览…", "Compare sizes…", "容量比較…");
+            Add("测算三档", "Compare all three", "3モードを計算");
+            Add("应用所选档位", "Use selected mode", "選択を適用");
+            Add("压缩收益预览", "Compression preview", "圧縮効果の比較");
+            Add("使用首页当前设置试算，不写入卡片。应用档位后仍需点击开始压缩。", "No files are written. Apply a mode, then start compression on the main tab.", "現在の設定で試算し、カードは書き込みません。適用後に圧縮を開始してください。");
+            Add("全部 {0} 张卡", "All {0} cards", "全 {0} 枚");
+            Add("档位", "Mode", "モード");
+            Add("分辨率策略", "Resolution policy", "解像度の調整");
+            Add("预计大小", "Output size", "出力サイズ");
+            Add("预计节省", "Savings", "削減量");
+            Add("优先缩小，保护密集透明边缘", "Protect alpha edges", "容量優先、透明境界を保護");
+            Add("按误差分配 25% 贴图预算", "25% texture budget", "誤差に応じて25%を配分");
+            Add("优先保留纹理与数据细节", "Preserve fine detail", "細部やデータマップを優先");
+            Add("尺寸为基准值。试算会实际编码，耗时取决于卡片大小和数量。", "Sizes are baselines. Preview encodes textures and takes longer on large batches.", "サイズは基準値です。試算時間はカードの枚数や容量により変わります。");
+            Add("JPEG 质量 {0} · 请选择卡片并测算", "JPEG quality {0} · Choose a card and compare", "JPEG 品質 {0} · カードを選んで計算");
+            Add("输入大小已变化，请重新测算。", "Input size changed. Compare again.", "入力サイズが変わりました。再計算してください。");
+            Add("原卡合计 {0} · JPEG 质量 {1}", "Original {0} · JPEG quality {1}", "元の合計 {0} · JPEG 品質 {1}");
+            Add(" · 部分贴图被跳过", " · Some textures skipped", " · 一部の画像をスキップ");
+            Add("已停止测算", "Comparison cancelled", "計算を中止しました");
+            Add("自适应关闭", "Adaptive off", "自動調整オフ");
+            Add("极致压缩", "Compact", "圧縮優先");
+            Add("均衡模式", "Balanced", "バランス");
+            Add("画质优先", "Quality", "画質優先");
+            Add("自适应分辨率", "Adaptive resolution", "解像度の自動調整");
+            Add("根据贴图细节提高尺寸上限，可能保留原尺寸。只影响本页压缩。", "Raise the size limit for detailed textures, up to the original size. This tab only.", "細部に応じて上限を元のサイズまで引き上げます。このタブのみ。");
+            Add("检查卡片…", "Check card…", "カード検査…");
+            Add("只读检查单张卡片，支持另存服装卡长度修复副本。", "Inspect one card without changing it. Save a separate copy if a coordinate length can be corrected.", "カードを変更せずに検査します。衣装カードの長さを修正できる場合は別名で保存します。");
+            Add("卡片检查与修复", "Card check and repair", "カードの検査と修復");
+            Add("选择卡片…", "Choose card…", "カードを選択…");
+            Add("重新检查", "Check again", "再検査");
+            Add("另存修复副本…", "Save repaired copy…", "修復したコピーを保存…");
+            Add("关闭", "Close", "閉じる");
+            Add("选择或拖入一张 PNG 卡片", "Choose or drop a PNG card", "PNG カードを選択またはドロップ");
+            Add("检查不会修改原卡。只有服装卡的 KKEx 长度可以安全修正时，才能另存副本。", "The original stays unchanged. A separate copy can be saved only for a supported KKEx length error in a coordinate card.", "元のカードは変更しません。対応する衣装カードの KKEx 長の誤りのみ、修正したコピーを保存できます。");
+            Add("正在检查卡片…", "Checking card…", "カードを検査中…");
+            Add("正在复核并另存…", "Rechecking and saving…", "再検査して保存中…");
+            Add("检查通过", "Checks passed", "検査に合格しました");
+            Add("外层结构检查通过", "Container check passed", "外部構造の検査に合格しました");
+            Add("未识别到 MaterialEditor 贴图字典。", "No MaterialEditor texture dictionary was found.", "MaterialEditor のテクスチャ辞書が見つかりません。");
+            Add("贴图数量：{0}。结构和贴图引用检查通过。", "Textures: {0}. Structure and texture references passed.", "テクスチャ数：{0}。構造と参照の検査に合格しました。");
+            Add("可以修正服装卡长度", "Coordinate length can be corrected", "衣装カードの長さを修正できます");
+            Add("KKEx 声明 {0:N0} 字节，实际 {1:N0} 字节。共 {2} 张贴图。", "KKEx declares {0:N0} bytes and contains {1:N0} bytes. Textures: {2}.", "KKEx の宣言値は {0:N0} バイト、実際は {1:N0} バイトです。テクスチャ数：{2}。");
+            Add("仅修正长度字段，无法找回丢失的数据。请选择新的文件名。", "Only the length field will change. Missing data cannot be recovered. Choose a new file name.", "長さフィールドだけを修正します。失われたデータは復元できません。新しいファイル名を指定してください。");
+            Add("已保存修复副本", "Repaired copy saved", "修復したコピーを保存しました");
+            Add("检查未通过", "Check failed", "検査に失敗しました");
+            Add("未能保存副本", "Copy could not be saved", "コピーを保存できませんでした");
+            Add("请选择尚不存在的 PNG 文件。", "Choose a new PNG file that does not already exist.", "まだ存在しない PNG ファイル名を選んでください。");
+            Add("操作已取消", "Operation cancelled", "操作をキャンセルしました");
+            Add("正在停止…", "Stopping…", "停止中…");
+            Add("原卡未修改。", "The original is unchanged.", "元のカードは変更されていません。");
+            Add("无法处理此卡片。请检查文件路径和卡片格式。", "Check the file path and card format.", "ファイルパスとカード形式を確認してください。");
             Add("导出贴图…", "Export textures…", "テクスチャをエクスポート…");
             Add("把输入卡片/文件夹里的贴图导出到磁盘（只读，不改卡）。",
                 "Exports textures from the input card/folder to disk (read-only; cards are not modified).",

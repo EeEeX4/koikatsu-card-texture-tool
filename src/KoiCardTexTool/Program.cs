@@ -176,7 +176,7 @@ namespace KoiCardTexTool
         static bool IsCommand(string s)
         {
             string c = (s ?? "").ToLowerInvariant();
-            return c == "scan" || c == "compress" || c == "batch" || c == "info" || c == "uitest" || c == "help" || c == "-h" || c == "--help" || c == "dlgtest" || c == "mboxtest" || c == "hdrtest" || c == "parts" || c == "preset" || c == "chara" || c == "pngtest" || c == "pngre" || c == "jpegopt" || c == "blk" || c == "extract" || c == "delete";
+            return c == "scan" || c == "compress" || c == "batch" || c == "info" || c == "uitest" || c == "help" || c == "-h" || c == "--help" || c == "dlgtest" || c == "mboxtest" || c == "hdrtest" || c == "parts" || c == "preset" || c == "chara" || c == "pngtest" || c == "pngre" || c == "jpegopt" || c == "blk" || c == "extract" || c == "delete" || c == "check" || c == "repair-length";
         }
 
         static bool IsAllDigits(string s)
@@ -310,7 +310,6 @@ namespace KoiCardTexTool
                 bool fca = false; string fsh = null; bool fcaSeen = false;
                 bool hasPlan = PresetIo.TryReadPlanEx(js, out tmpPlan, out tmpQ, out tmpP, out fca, out fsh, out fcaSeen);
                 if (hasPlan) { fileCa = fca; fileSh = fsh; fileCaSeen = fcaSeen; }
-                int fpct; string fmode;
                 { int fpct2; string fmode2; bool fexp; if (PresetIo.TryReadSharpenEx(js, out fpct2, out fmode2, out fexp)) { filePct = fpct2; fileMode = fmode2; fileModeExplicit = fexp; fileShpSeen = true; } }
             }
             if (fileOwnSeen && !ownSet) { TexTool.ProtectOwn = fileOwn; TexTool.ProtectOwnMax = fileMax; }
@@ -390,6 +389,7 @@ namespace KoiCardTexTool
             if (spec == null) return 0;
             string low = spec.ToLowerInvariant();
             if (low.Length == 0 || low == "all") return 0;
+            if (low == "none") return -1;
             int mask = 0;
             foreach (var tk in spec.Split(','))
             {
@@ -399,6 +399,7 @@ namespace KoiCardTexTool
                 if (t.StartsWith("g")) t = t.Substring(1);
                 int g;
                 if (int.TryParse(t, out g) && g >= 0 && g <= 30) mask |= (1 << g);
+                else throw new ArgumentException("无效的人物卡组：" + tk);
             }
             return mask;
         }
@@ -521,13 +522,15 @@ CLI:
   KoiCardTexTool.exe parts    <card.png> [log=out.txt]
   KoiCardTexTool.exe preset   <card.png> <out.json> [parts=部位:格式:最大边,...] [tex=TexID:格式:最大边,...]
                               [source=名字] [log=out.txt]
-  KoiCardTexTool.exe compress <in> <out> [max_size] [mode] [quality] [mask_size] [only=A,B]
+  KoiCardTexTool.exe compress <in> <out> [max_size] [mode] [quality] [mask_size] [only=A,B] [texjobs=N] [adaptive=0|compact|balanced|quality]
                               [slots=部位:格式:最大边,...] [preset=preset.json] [log=out.txt]
   KoiCardTexTool.exe batch    <in_dir> [out_dir] [max_size] [mode] [quality] [mask_size]
-                              [plan=plan.json] [preset=preset.json] [recurse=0|1] [suffix=[zip]] [log=out.txt]
+                              [plan=plan.json] [preset=preset.json] [recurse=0|1] [suffix=[zip]] [jobs=N] [texjobs=N] [adaptive=0|compact|balanced|quality] [log=out.txt]
   KoiCardTexTool.exe extract  <card.png|目录> [out_dir] [recurse=0|1] [format=orig|png]
                               [purpose=all|clothes|accessory|body|referenced|orphan]
                               [overwrite=0|1] [flat=1] [manifest=0] [log=out.txt]
+  KoiCardTexTool.exe check    <in.png> [log=out.txt]
+  KoiCardTexTool.exe repair-length <in.png> <new.png> [log=out.txt]
   KoiCardTexTool.exe delete   <in.png> <out.png> texids=6,7 | texids=orphans
                               [overwrite=1] [log=out.txt]
 
@@ -581,16 +584,55 @@ delete = 从卡片里物理删除指定贴图（同时清理材质绑定），�
         static int RunCli(string[] argv)
         {
             var a = new List<string>(argv);
-            for (int i = a.Count - 1; i >= 0; i--)
-                if (a[i].ToLowerInvariant().StartsWith("log="))
-                {
-                    Cli.File = new StreamWriter(a[i].Substring(4), false, new UTF8Encoding(false)) { AutoFlush = true };
-                    a.RemoveAt(i);
-                }
             try
             {
+                string logFile = null;
+                for (int i = a.Count - 1; i >= 0; i--)
+                    if (a[i].StartsWith("log=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        logFile = a[i].Substring(4);
+                        a.RemoveAt(i);
+                    }
+                if (logFile != null)
+                {
+                    if (Path.GetExtension(logFile).Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+                        a.Exists(arg => File.Exists(arg) && CardOutput.Same(arg, logFile)) ||
+                          (a.Count >= 3 && a[0].Equals("repair-length", StringComparison.OrdinalIgnoreCase)
+                              && CardOutput.Same(a[2], logFile)))
+                    { Cli.W("日志路径不能与卡片或输入文件相同"); return 1; }
+                    Cli.File = new StreamWriter(logFile, false, new UTF8Encoding(false)) { AutoFlush = true };
+                }
                 if (a.Count == 0) { Usage(); return 1; }
                 string cmd = a[0].ToLowerInvariant();
+
+                int textureLimit = 0;
+                AdaptiveMode? adaptive = null;
+                if (cmd == "compress" || cmd == "batch")
+                {
+                    // Remove named options before interpreting the optional positional limits.
+                    for (int i = a.Count - 1; i >= (cmd == "compress" ? 3 : 2); i--)
+                    {
+                        if (a[i].StartsWith("adaptive=", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string choice = a[i].Substring(9);
+                            if (adaptive.HasValue)
+                                throw new ArgumentException("adaptive 只能指定一次");
+                            adaptive = AdaptiveResolution.Parse(choice);
+                            a.RemoveAt(i);
+                            continue;
+                        }
+                        if (!a[i].StartsWith("texjobs=", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (textureLimit != 0 || !int.TryParse(a[i].Substring(8), out textureLimit) || textureLimit < 1)
+                            throw new ArgumentException("texjobs 必须是一个正整数，且只能指定一次");
+                        a.RemoveAt(i);
+                    }
+                }
+
+                if (cmd == "check" || cmd == "repair-length")
+                {
+                    if (a.Count != (cmd == "check" ? 2 : 3)) { Usage(); return 1; }
+                    return CardDiagnostics.Run(a[1], cmd == "check" ? null : a[2], Cli.W);
+                }
 
                 if (cmd == "scan")
                 {
@@ -619,7 +661,9 @@ delete = 从卡片里物理删除指定贴图（同时清理材质绑定），�
                         foreach (var rel in list)
                         {
                             string full = Directory.Exists(p) ? Path.Combine(p, rel) : rel;
-                            var s = TexTool.Scan(full);
+                            ScanResult s;
+                            try { s = TexTool.Scan(full); }
+                            catch (Exception ex) { Cli.W(rel + ": " + ex.Message); continue; }
                             if (s == null) { Cli.W(rel + ": 不是卡片"); continue; }
                             total += s.NTex;
                             Cli.W(L.F("{0}: {1} 张贴图 / {2}", rel, s.NTex, TexTool.Human(s.Bytes)));
@@ -758,26 +802,12 @@ delete = 从卡片里物理删除指定贴图（同时清理材质绑定），�
                     Cli.W(L.F("字典删除 {0} 张 / 绑定引用删除 {1} 条", res.Removed, res.RemovedRefs));
                     Cli.W(L.F("卡片 {0} → {1}", TexTool.Human(res.BytesBefore), TexTool.Human(res.BytesAfter)));
 
-                    string tmp = output + ".tmp-" + Guid.NewGuid().ToString("N");
-                    try
-                    {
-                        string dir = Path.GetDirectoryName(Path.GetFullPath(output));
-                        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                        File.WriteAllBytes(tmp, res.Bytes);
-                        File.Move(tmp, output, true);
-                    }
-                    catch (Exception ex)
-                    {
-                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-                        Cli.W("写出失败：" + ex.Message);
-                        return 1;
-                    }
-
+                    CardOutput.Write(output, res.Bytes);
                     var ps2 = TexTool.ScanParts(output);
                     if (string.IsNullOrEmpty(ps2.Err))
                         Cli.W(L.F("输出卡：{0} 张贴图 / {1}；未引用 {2} 张",
                             ps2.NTex, TexTool.Human(ps2.Bytes), ps2.Orphans.Count));
-                    else Cli.W("输出卡复检失败：" + ps2.Err);
+                    else { Cli.W("输出卡复检失败：" + ps2.Err); return 1; }
                     return 0;
                 }
 
@@ -1075,14 +1105,14 @@ delete = 从卡片里物理删除指定贴图（同时清理材质绑定），�
                             Cli.W(L.F("使用预设里的类型表（{0} 个类；未显式给 plan=）", pp.Count));
                         }
                     }
-                    var r = TexTool.Repack(src, dst, planC, maxSize, mode, quality, maskSize, only, true, slotRules, pres, gmask,
+                    var r = TexTool.Repack(new ProcessingOptions(1, textureLimit, adaptive ?? AdaptiveMode.Off), src, dst, planC, maxSize, mode, quality, maskSize, only, true, slotRules, pres, gmask,
                                            delegate (string s) { Cli.W(s); }, null, null);
                     var partList1 = new List<string>();
                     foreach (var sk in r.Skipped) partList1.Add(fname + ": " + sk);
                     if (r.Rc == 0)
                     {
                         string msg;
-                        bool ok = TexTool.QuickVerify(dst, out msg);
+                        bool ok = r.Verified(out msg);
                         Cli.W(ok ? "[OK] 校验通过: " + msg : "[X] 校验失败: " + msg);
                         if (r.Copied)
                         {
@@ -1125,6 +1155,7 @@ delete = 从卡片里物理删除指定贴图（同时清理材质绑定），�
                         if (low.StartsWith("recurse=")) { recurse = a[i].Substring(8) != "0"; continue; }
                         if (low.StartsWith("suffix=")) { suffix = a[i].Substring(7); continue; }
                         if (low.StartsWith("preset=")) continue;          // 由 ParsePresetArg 统一读
+                        if (low.StartsWith("groups=") || low.StartsWith("jobs=")) continue;
                         if (low.StartsWith("force=") || low == "force") continue;
                         if (low.StartsWith("minmatch=")) continue;
                         if (low.StartsWith("log=")) continue;
@@ -1165,31 +1196,33 @@ delete = 从卡片里物理删除指定贴图（同时清理材质绑定），�
                         inDir, recurse ? "含" : "不含", outDir));
                     Cli.W(L.F("找到 {0} 个 .png；输出名后缀 \"{1}\"", cards.Count, suffix));
                     if (cards.Count == 0) Cli.W("（没有 .png 可处理）");
+                    if (suffix.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                        throw new ArgumentException("文件名后缀无效");
+                    var sources = cards.ConvertAll(c => c.Src);
+                    var targets = cards.ConvertAll(c => Path.Combine(outDir, c.Rel,
+                        Path.GetFileNameWithoutExtension(c.Src) + suffix + ".png"));
+                    CardOutput.CheckBatch(sources, targets);
                     Directory.CreateDirectory(outDir);
-                    TexTool.MarkOut(outDir);
+                    if (!CardOutput.Same(inDir, outDir)) TexTool.MarkOut(outDir);
                     // ---- 卡级并行 ----
                     // 一张卡之间完全独立（各读各的卡、各写各的文件），所以可以并行跑。
-                    // 并发数按内存兜底：一张 200 MB 的卡峰值约 1.1 GB，默认 4 路已经接近 4.5 GB。
-                    // 想更稳就 jobs=2，想榨满机器就 jobs=8（内存够的话）。
-                    int jobs = ParseJobs(a, cards.Count);
+                    // jobs 和 texjobs 是上限，实际并发由整批任务的 CPU 和内存预算决定。
+                    var options = new ProcessingOptions(ParseJobs(a, cards.Count), textureLimit, adaptive ?? AdaptiveMode.Off);
+                    int jobs = options.Workers.Cards;
                     if (jobs > 1)
-                        Cli.W(L.F("并行处理：{0} 路（jobs=N 可改；每路约需 0.5~1.5 GB 内存）", jobs));
+                        Cli.W(L.F("最多并行处理 {0} 张卡，按可用内存调整。可通过 jobs=N 限制并发。", jobs));
                     var outs = new BatchRow[cards.Count];
-                    System.Threading.Tasks.Parallel.For(0, cards.Count,
-                        new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = jobs },
+                    BatchScheduler.Run(cards.Count, options.Workers, index => cards[index].Src,
                         delegate (int ci)
                         {
                             var cf = cards[ci];
                             var o = new BatchRow();
                             o.Fn = Path.GetFileName(cf.Src);
                             string f = cf.Src;
-                            string stem = Path.GetFileNameWithoutExtension(f);
-                            string rd = cf.Rel.Length > 0 ? Path.Combine(outDir, cf.Rel) : outDir;
-                            try { Directory.CreateDirectory(rd); } catch { }
-                            o.Dst = Path.Combine(rd, stem + suffix + ".png");
+                            o.Dst = targets[ci];
                             try
                             {
-                                o.R = TexTool.Repack(f, o.Dst, plan, maxSize, mode, quality, maskSize, only, true,
+                                o.R = TexTool.Repack(options, f, o.Dst, plan, maxSize, mode, quality, maskSize, only, true,
                                                      null, presB, gmaskB, null, null, null);
                             }
                             catch (Exception ex)
@@ -1243,7 +1276,7 @@ delete = 从卡片里物理删除指定贴图（同时清理材质绑定），�
                             continue;
                         }
                         string msg;
-                        bool ok = TexTool.QuickVerify(d, out msg);
+                        bool ok = r.Verified(out msg);
                         if (ok) nok++; else nfail++;
                         tb += r.CardBefore; ta += r.CardAfter;
                         if (!ok) failList.Add(fn + " —— 产出校验失败: " + msg);

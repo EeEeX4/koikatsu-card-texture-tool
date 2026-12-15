@@ -77,42 +77,32 @@ namespace KoiCardTexTool
             return ci + 1;
         }
 
-        /// <summary>读出全部绑定。人物卡里 MaterialTexturePropertyList 可能出现多次（本体 + 各换装），
-        /// 所以要把所有出现位置都扫一遍，只取"值是 bin 且能解析成数组"的那些。</summary>
+        /// <summary>仅解析本卡目标插件内的绑定列表。</summary>
         public static List<Bind> Bindings(byte[] b)
         {
             var res = new List<Bind>();
-            int from = 0;
-            while (true)
+            int p = Card.FindKeyCached(b, "MaterialTexturePropertyList");
+            if (p < 0 || MP.Read(b, ref p) is not BinRef br) return res;
+            int q = br.Off;
+            if (MP.Read(b, ref q) is not MArr arr) return res;
+            foreach (var it in arr.Items)
             {
-                int kpos = Card.FindKeyFromCached(b, "MaterialTexturePropertyList", from);
-                if (kpos < 0) break;
-                from = kpos;
-                int p = kpos;
-                var br = MP.Read(b, ref p) as BinRef;
-                if (br == null) continue;
-                int q = br.Off;
-                var arr = MP.Read(b, ref q) as MArr;
-                if (arr == null) continue;
-                foreach (var it in arr.Items)
+                var m = it as MMap;
+                if (m == null) continue;
+                object id = m.Get("TexID");
+                if (id == null) continue;
+                long ot = m.Get("ObjectType") as long? ?? 1;
+                long sn = m.Get("Slot") as long? ?? 0;
+                var bd = new Bind
                 {
-                    var m = it as MMap;
-                    if (m == null) continue;
-                    object id = m.Get("TexID");
-                    if (id == null) continue;
-                    long ot = m.Get("ObjectType") as long? ?? 1;
-                    long sn = m.Get("Slot") as long? ?? 0;
-                    var bd = new Bind
-                    {
-                        ObjType = (int)ot,
-                        Slot = (int)sn,
-                        Material = m.Get("MaterialName") as string ?? "",
-                        Property = m.Get("Property") as string ?? "",
-                        TexId = id
-                    };
-                    bd.Group = GroupOf(bd.ObjType, m.Get("CoordinateIndex"));
-                    res.Add(bd);
-                }
+                    ObjType = (int)ot,
+                    Slot = (int)sn,
+                    Material = m.Get("MaterialName") as string ?? "",
+                    Property = m.Get("Property") as string ?? "",
+                    TexId = id
+                };
+                bd.Group = GroupOf(bd.ObjType, m.Get("CoordinateIndex"));
+                res.Add(bd);
             }
             return res;
         }

@@ -62,12 +62,6 @@ namespace KoiCardTexTool
         /// 越大细线/蕾丝这类"少数结构"保留得越实，代价是局部亮度偏移越大。
         /// 命令行 struct=0.6；界面暂不暴露（先测清楚再决定要不要做成选项）。</summary>
         public static double StructGamma = 0;
-        // 逐卡/逐贴图的统计计数：**[ThreadStatic]** —— 并行处理时每个线程各数各的，互不串台。
-        // 调用方在处理一张卡（或一张贴图）前后各读一次、取差值，就得到这一张的准确数字。
-        [ThreadStatic] public static int AreaUsed;
-        [ThreadStatic] public static int SharpUsed;
-        [ThreadStatic] public static int SameSize;
-        [ThreadStatic] public static int UpUsed;        // v2.33：真的走了放大几张
 
         /// <summary>哪些类算"数据贴图"（预研只验证了这几类；彩色贴图走另一套开关）。</summary>
         public static bool IsDataClass(string cls)
@@ -105,13 +99,6 @@ namespace KoiCardTexTool
         /// H1b 预研实测：真实贴图边缘误差 −11.5%，透明区垃圾色最坏情况 −61%，
         /// 而且结果与"透明区填了什么颜色"完全无关。对数据贴图的 alpha（它是独立掩罩）不适用。</summary>
         public static bool Premul = true;
-
-        /// <summary>某一类是否要走新降采样路径。</summary>
-        public static bool Applies(string cls)
-        {
-            if (!DetailMode) return false;
-            return IsDataClass(cls) || (ColorMode && !IsDataClass(cls));
-        }
 
         /// <summary>【实验项 E】结构保留降采样（structure-preserving）。
         ///
@@ -777,8 +764,6 @@ namespace KoiCardTexTool
         public static int DenoiseRadius = 3;
         public static double DenoiseEps = 0.01;     // 越大越强的平滑（0.01 ≈ 局部标准差阈值 25 级）
         public static double DirtyThreshold = 0.5;  // 源块状度阈值（干净源中位数约 0.03）
-        [ThreadStatic] public static int Denoised;
-        [ThreadStatic] public static int DirtSeen;
 
         /// <summary>源贴图自身的 8×8 块状度（块边界梯度 − 块内梯度）。>0.5 视为"疑似 JPEG 来源"。</summary>
         public static unsafe double Blockiness(Bitmap src)
@@ -830,33 +815,43 @@ namespace KoiCardTexTool
             var bd = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
             try
             {
-                int n = w * h;
-                var ch = new float[n];
-                var mI = new float[n]; var vI = new float[n]; var A = new float[n]; var B = new float[n];
-                var t1 = new float[n]; var t2 = new float[n];
+                // BoxF completes the horizontal pass into scratch before writing back.
+                // Each channel can reuse its mean and second moment as the B and A fields.
+                int n = checked(w * h);
+                var mean = new float[n];
+                var moment = new float[n];
+                var scratch = new float[n];
                 double eps = eps01 * 255.0 * 255.0;
                 for (int c = 0; c < 3; c++)
                 {
                     for (int y = 0; y < h; y++)
                     {
                         byte* row = (byte*)bd.Scan0 + y * bd.Stride;
-                        for (int x = 0; x < w; x++) ch[y * w + x] = row[x * 4 + c];
+                        for (int x = 0; x < w; x++)
+                        {
+                            int i = y * w + x;
+                            float v = row[x * 4 + c];
+                            mean[i] = v;
+                            moment[i] = v * v;
+                        }
                     }
-                    BoxF(ch, t1, w, h, r);
-                    Buffer.BlockCopy(t1, 0, mI, 0, n * 4);
-                    for (int i = 0; i < n; i++) t2[i] = ch[i] * ch[i];
-                    BoxF(t2, t1, w, h, r);
-                    for (int i = 0; i < n; i++) vI[i] = Math.Max(t1[i] - mI[i] * mI[i], 0f);
-                    for (int i = 0; i < n; i++) { A[i] = (float)(vI[i] / (vI[i] + eps)); B[i] = mI[i] - A[i] * mI[i]; }
-                    BoxF(A, t1, w, h, r);
-                    BoxF(B, t2, w, h, r);
+                    BoxF(mean, scratch, w, h, r);
+                    BoxF(moment, scratch, w, h, r);
+                    for (int i = 0; i < n; i++)
+                    {
+                        float variance = Math.Max(moment[i] - mean[i] * mean[i], 0f);
+                        moment[i] = (float)(variance / (variance + eps));
+                        mean[i] -= moment[i] * mean[i];
+                    }
+                    BoxF(moment, scratch, w, h, r);
+                    BoxF(mean, scratch, w, h, r);
                     for (int y = 0; y < h; y++)
                     {
                         byte* row = (byte*)bd.Scan0 + y * bd.Stride;
                         for (int x = 0; x < w; x++)
                         {
                             int i = y * w + x;
-                            int v = (int)Math.Round(t1[i] * ch[i] + t2[i]);
+                            int v = (int)Math.Round(moment[i] * row[x * 4 + c] + mean[i]);
                             row[x * 4 + c] = (byte)(v < 0 ? 0 : (v > 255 ? 255 : v));
                         }
                     }
@@ -865,10 +860,9 @@ namespace KoiCardTexTool
             finally { bmp.UnlockBits(bd); }
         }
 
-        /// <summary>可分离盒子滤波（滑动窗口，O(n)），结果写入 dst。</summary>
-        static void BoxF(float[] src, float[] dst, int w, int h, int r)
+        /// <summary>可分离盒子滤波（滑动窗口，O(n)），水平结果写入 tmp，垂直结果写回 src。</summary>
+        static void BoxF(float[] src, float[] tmp, int w, int h, int r)
         {
-            var tmp = new float[src.Length];
             float norm = 1f / (2 * r + 1);
             for (int y = 0; y < h; y++)
             {
@@ -888,7 +882,7 @@ namespace KoiCardTexTool
                 for (int y = -r; y <= r; y++) sum += tmp[Math.Min(Math.Max(y, 0), h - 1) * w + x];
                 for (int y = 0; y < h; y++)
                 {
-                    dst[y * w + x] = sum * norm;
+                    src[y * w + x] = sum * norm;
                     int add = Math.Min(y + r + 1, h - 1), sub = Math.Max(y - r, 0);
                     sum += tmp[add * w + x] - tmp[sub * w + x];
                 }

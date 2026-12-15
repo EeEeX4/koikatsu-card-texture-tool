@@ -139,13 +139,34 @@ namespace KoiCardTexTool
         public object Id;
         public string Cls = "", Before = "-", After = "-", Fmt = "", Mode = "", Props = "-";
         public long InBytes, OutBytes;
+        internal bool PreferPacked;
+        internal double? EncodedMae;
+        internal string Choice, SourceFormat;
     }
 
     /// <summary>一张贴图的处理产出（贴图级并行的单位）。所有原本写进 RepackResult 的计数都先记在这里，
     /// 等串行收尾时再按原顺序合并 —— 这样并行度不影响任何输出。</summary>
     public sealed class TexJob
     {
+        internal readonly TextureMetrics Metrics = new();
         public object Key;
+        internal double ErrorGain, InitialError, EncodedBaseline;
+        internal TextureBudget.Sample Sample;
+        internal int RetryEdge;
+        internal TexJob Baseline;
+        internal TexJob BeforeTrial()
+        {
+            var job = new TexJob
+            {
+                Key = Key, St = new TexStat { SourceFormat = St.SourceFormat, Id = St.Id, Cls = St.Cls, InBytes = St.InBytes, Props = St.Props },
+                NShaderJpeg = NShaderJpeg, NForcedAlphaLost = NForcedAlphaLost, NOwnProtected = NOwnProtected,
+                NUpBlockedCap = NUpBlockedCap, NUpBlockedData = NUpBlockedData, PresetMatched = PresetMatched
+            };
+            job.Lines.AddRange(Lines);
+            job.UsedTex.AddRange(UsedTex);
+            job.Skipped.AddRange(Skipped);
+            return job;
+        }
         public byte[] Out;
         public TexStat St;
         public readonly List<string> Lines = new List<string>();        // 这一张要打的日志（按原顺序缓冲）
@@ -163,6 +184,13 @@ namespace KoiCardTexTool
 
     public sealed class RepackResult
     {
+        internal readonly TextureMetrics Metrics = new();
+        public string Verification = "";
+        public bool Verified(out string message)
+        {
+            message = Verification;
+            return Rc == 0 && !string.IsNullOrEmpty(Verification);
+        }
         public int Rc;
         public int NTex, NJpg, NPng, NKeep, NHdr;
         /// <summary>分阶段耗时（毫秒，仅诊断用；KOITEX_TIME=1 时打印）。</summary>
@@ -227,19 +255,20 @@ namespace KoiCardTexTool
         [ThreadStatic] public static int Count;
 
         /// <summary>把跳过改成"复制过去"。返回 true 表示已复制（调用方直接返回 res）。</summary>
-        public static bool TryCopy(string src, string dst, RepackResult res, Action<string> log, string why)
+        public static bool TryCopy(string src, string dst, RepackResult res, Action<string> log, string why, byte[] original, Func<bool> cancel, bool? copy = null)
         {
-            if (!On) return false;
+            if (!(copy ?? On)) return false;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(dst));
-                File.Copy(src, dst, true);
+                CardOutput.Write(dst, original, cancel);
+                res.Verification = "原样复制";
                 Count++;
                 res.Rc = 0; res.Copied = true; res.Reason = "";
                 long n = 0; try { n = new FileInfo(src).Length; } catch { }
                 res.CardBefore = res.CardAfter = n;
                 log(L.F("  [直接复制] {0} —— 原样复制到输出目录（不压缩）", why));
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
                 res.Rc = 7; res.Reason = "复制失败：" + ex.Message;
@@ -257,7 +286,7 @@ namespace KoiCardTexTool
         public readonly Dictionary<object, List<string>> Props = new Dictionary<object, List<string>>();
     }
 
-    public static class TexTool
+    public static partial class TexTool
     {
         public static string Human(long n)
         {
@@ -285,10 +314,11 @@ namespace KoiCardTexTool
                 while (off < b.Length)
                 {
                     int n = fs.Read(b, off, b.Length - off);
-                    if (n <= 0) break;
+                    if (n <= 0) throw new EndOfStreamException("读取卡片时文件长度发生变化");
                     off += n;
                 }
-                FullReads++; FullReadBytes += b.Length;
+                System.Threading.Interlocked.Increment(ref FullReads);
+                System.Threading.Interlocked.Add(ref FullReadBytes, b.Length);
                 return b;
             }
         }
@@ -320,7 +350,13 @@ namespace KoiCardTexTool
         static long cacheTicks, cacheLen;
         static byte[] cacheBytes;
 
+        static readonly object cacheLock = new();
         public static byte[] ReadAllCached(string path)
+        {
+            lock (cacheLock) return ReadCachedCore(path);
+        }
+
+        static byte[] ReadCachedCore(string path)
         {
             try
             {
@@ -328,7 +364,8 @@ namespace KoiCardTexTool
                 if (cacheBytes != null && path == cachePath && fi.LastWriteTimeUtc.Ticks == cacheTicks && fi.Length == cacheLen)
                     return cacheBytes;
                 var b = File.ReadAllBytes(path);
-                FullReads++; FullReadBytes += b.Length;
+                System.Threading.Interlocked.Increment(ref FullReads);
+                System.Threading.Interlocked.Add(ref FullReadBytes, b.Length);
                 if (b.Length <= 400L * 1024 * 1024)          // 只缓存 400MB 以内，别把内存吃光
                 {
                     cachePath = path; cacheTicks = fi.LastWriteTimeUtc.Ticks; cacheLen = fi.Length; cacheBytes = b;
@@ -355,23 +392,7 @@ namespace KoiCardTexTool
         {
             try
             {
-                if (b == null || b.Length == 0) return null;
-                int kpos = Card.FindKeyCached(b, "TextureDictionary");
-                if (kpos < 0) return null;
-                var bin = MP.Read(b, ref kpos) as BinRef;
-                if (bin == null) return null;
-                int tp = bin.Off;
-                var dic = MP.Read(b, ref tp) as MMap;
-                if (dic == null) return null;
-                for (int i = 0; i < dic.Keys.Count; i++)
-                {
-                    object k = dic.Keys[i];
-                    if (k == null || texId == null) continue;
-                    if (k.ToString() != texId.ToString()) continue;
-                    var v = dic.Vals[i] as BinRef;
-                    return v == null ? null : v.Bytes();
-                }
-                return null;
+                return b == null ? null : CardDocument.Open(b).Texture(texId);
             }
             catch { return null; }
         }
@@ -434,14 +455,9 @@ namespace KoiCardTexTool
             byte[] b = ReadAll(path);
             int end = Card.PngEnd(b);
             if (end < 0) return null;
-            int kpos = Card.FindKeyCached(b, "TextureDictionary");
-            if (kpos < 0) return new ScanResult { NTex = 0 };
-            object holder = MP.Read(b, ref kpos);
-            var br = holder as BinRef;
-            if (br == null) return null;
-            int p = br.Off;
-            var dic = MP.Read(b, ref p) as MMap;
-            if (dic == null) return null;
+            if (!Card.ReadInfo(b).IsCard) return null;
+            var dic = CardDocument.Open(b).DictionaryMap;
+            if (dic == null) return new ScanResult { NTex = 0 };
             var props = Card.TextureProperties(b);
             var res = new ScanResult();
             for (int i = 0; i < dic.Keys.Count; i++)
@@ -467,6 +483,12 @@ namespace KoiCardTexTool
         // 直接抛 ArgumentException: Parameter is not valid. 并废掉整张卡。
 
         public enum TexFmt { Png, Jpeg, Hdr, Exr, Unknown }
+
+        internal static TexFmt Sniff(BinRef item)
+        {
+            // The longest signature (Radiance) only inspects the first 64 bytes.
+            return Sniff(item.B.AsSpan(item.Off, Math.Min(item.Len, 64)).ToArray());
+        }
 
         public static TexFmt Sniff(byte[] raw)
         {
@@ -640,7 +662,9 @@ namespace KoiCardTexTool
 
         public static PartsScan ScanParts(string path)
         {
-            var res = ScanPartsCore(path);
+            PartsScan res;
+            try { res = ScanPartsCore(path); }
+            catch (Exception ex) { return new PartsScan { Err = ex.Message }; }
             ScanCachePut(path, res);
             return res;
         }
@@ -714,13 +738,8 @@ namespace KoiCardTexTool
             int end = Card.PngEnd(b);
             if (end < 0) { res.Err = "不是服装卡（没有 PNG/IEND 结构）"; return res; }
 
-            int kpos = Card.FindKeyCached(b, "TextureDictionary");
-            if (kpos < 0) { res.Err = "卡里没有贴图（没有 MaterialEditor TextureDictionary）"; return res; }
-            var dic = MP.Read(b, ref kpos) as BinRef;
-            if (dic == null) { res.Err = "TextureDictionary 结构异常"; return res; }
-            int dp = dic.Off;
-            var texmap = MP.Read(b, ref dp) as MMap;
-            if (texmap == null) { res.Err = "TextureDictionary 不是 map"; return res; }
+            var texmap = CardDocument.Open(b).DictionaryMap;
+            if (texmap == null) { res.Err = "卡里没有贴图（没有 MaterialEditor TextureDictionary）"; return res; }
             long tDict = swAll.ElapsedMilliseconds;
 
             bool chara = Chara.IsCharaCard(b);
@@ -953,6 +972,16 @@ namespace KoiCardTexTool
             MarkOut(opt.OutDir);                       // 下次批量扫描不会把贴图目录当卡片
             if (opt.WriteManifest) res.ManifestPath = Path.Combine(opt.OutDir, "manifest.csv");
 
+            var names = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var input in cards)
+            {
+                string stem = SafeFileName(Path.GetFileNameWithoutExtension(input));
+                names.TryGetValue(stem, out int count);
+                names[stem] = count + 1;
+            }
+            var assigned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var input in cards) sources.Add(Path.GetFullPath(input));
             foreach (var card in cards)
             {
                 res.Cards++;
@@ -966,6 +995,13 @@ namespace KoiCardTexTool
                     continue;
                 }
                 string cardName = Path.GetFileNameWithoutExtension(card);
+                string safeName = SafeFileName(cardName);
+                if (names[safeName] > 1)
+                {
+                    var fingerprint = System.Security.Cryptography.SHA256.HashData(
+                        Encoding.UTF8.GetBytes(Path.GetFullPath(card).ToUpperInvariant()));
+                    cardName += "_" + Convert.ToHexString(fingerprint, 0, 6);
+                }
                 string dir = opt.PerCardFolder
                     ? Path.Combine(opt.OutDir, SafeFileName(cardName))
                     : opt.OutDir;
@@ -1014,9 +1050,17 @@ namespace KoiCardTexTool
                         }
                         string file = string.Format("{0}_{1}_{2}{3}",
                             t.Id, t.Cls.Length == 0 ? "other" : t.Cls, UseTag(t), ext);
+                        if (!opt.PerCardFolder) file = SafeFileName(cardName) + "_" + file;
                         string dst = Path.Combine(dir, file);
+                        if (sources.Contains(Path.GetFullPath(dst)) || !assigned.Add(dst))
+                            throw new IOException("导出目标路径冲突：" + dst);
                         bool exists = File.Exists(dst);
-                        if (exists && !opt.Overwrite) { skipped++; }
+                        if (exists && !opt.Overwrite)
+                        {
+                            if (!File.ReadAllBytes(dst).AsSpan().SequenceEqual(outBytes))
+                                throw new IOException("已有不同内容的同名文件，未覆盖：" + dst);
+                            skipped++;
+                        }
                         else
                         {
                             File.WriteAllBytes(dst, outBytes);
@@ -1271,6 +1315,12 @@ namespace KoiCardTexTool
         /// 原字节不会被修改；失败时 Bytes = null。删除全部贴图是允许的（日志会提示）。</summary>
         public static RemoveResult RemoveTextures(byte[] card, ICollection<string> texIds)
         {
+            try { return RemoveCore(card, texIds); }
+            catch (Exception ex) { return new RemoveResult { Error = ex.Message }; }
+        }
+
+        static RemoveResult RemoveCore(byte[] card, ICollection<string> texIds)
+        {
             var res = new RemoveResult();
             if (card == null || card.Length == 0) { res.Error = "卡片为空"; return res; }
             var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -1278,83 +1328,43 @@ namespace KoiCardTexTool
                 foreach (var s in texIds)
                     if (!string.IsNullOrEmpty(s)) ids.Add(s.Trim());
             if (ids.Count == 0) { res.Error = "没有指定要删除的 TexID"; return res; }
+            var document = CardDocument.Open(card);
+            if (document.DictionaryMap == null) { res.Error = "没有 MaterialEditor 贴图字典"; return res; }
             res.BytesBefore = card.Length;
 
             var reps = new List<BinReplace>();
             var found = new HashSet<string>(StringComparer.Ordinal);
             int removedRefs = 0;
 
-            // ---- 1) 所有 TextureDictionary ----
-            int from = 0;
-            while (true)
+            // Parse the two target fields once. A missing optional binding table is valid.
+            void Filter(BinRef bin, bool bindings)
             {
-                int kpos = Card.FindKeyFromCached(card, "TextureDictionary", from);
-                if (kpos < 0) break;
-                from = NextKeyScan(card, kpos);
-                int p = kpos;
-                var bin = MP.Read(card, ref p) as BinRef;
-                if (bin == null) continue;
-                try
+                var spans = bindings ? MP.ArraySpans(card, bin.Off, out _, out _)
+                                     : MP.MapSpans(card, bin.Off, out _, out _);
+                var keep = new List<MpSpan>();
+                foreach (var span in spans)
                 {
-                    int count, headerEnd;
-                    var spans = MP.MapSpans(card, bin.Off, out count, out headerEnd);
-                    var keep = new List<MpSpan>();
-                    int removed = 0;
-                    foreach (var sp in spans)
-                    {
-                        int q = sp.Start;
-                        object k = MP.Read(card, ref q);
-                        string ks = k == null ? "" : k.ToString();
-                        if (k != null && ids.Contains(ks)) { removed++; found.Add(ks); }
-                        else keep.Add(sp);
-                    }
-                    if (removed == 0) continue;
-                    res.Removed += removed;
-                    reps.Add(new BinReplace
-                    {
-                        Start = bin.Off - bin.HeaderLen,
-                        End = bin.Off + bin.Len,
-                        NewBytes = BuildBinPayload(MP.MapHeader(keep.Count), card, keep)
-                    });
+                    int q = span.Start;
+                    object item = MP.Read(card, ref q);
+                    if (bindings && item is not MMap)
+                        throw new InvalidDataException("不支持的贴图绑定条目");
+                    string id = (bindings ? ((MMap)item).Get("TexID") : item)?.ToString();
+                    if (id == null || !ids.Contains(id)) { keep.Add(span); continue; }
+                    found.Add(id);
+                    if (bindings) removedRefs++;
+                    else res.Removed++;
                 }
-                catch (Exception ex) { res.Warnings.Add("TextureDictionary 解析失败，已跳过：" + ex.Message); }
-            }
-
-            // ---- 2) 所有 MaterialTexturePropertyList ----
-            from = 0;
-            while (true)
-            {
-                int kpos = Card.FindKeyFromCached(card, "MaterialTexturePropertyList", from);
-                if (kpos < 0) break;
-                from = NextKeyScan(card, kpos);
-                int p = kpos;
-                var bin = MP.Read(card, ref p) as BinRef;
-                if (bin == null) continue;
-                try
+                if (keep.Count == spans.Count) return;
+                reps.Add(new BinReplace
                 {
-                    int count, headerEnd;
-                    var spans = MP.ArraySpans(card, bin.Off, out count, out headerEnd);
-                    var keep = new List<MpSpan>();
-                    int removed = 0;
-                    foreach (var sp in spans)
-                    {
-                        int q = sp.Start;
-                        var m = MP.Read(card, ref q) as MMap;
-                        if (m == null) { keep.Add(sp); continue; }
-                        object id = m.Get("TexID");
-                        if (id != null && ids.Contains(id.ToString())) { removed++; removedRefs++; found.Add(id.ToString()); }
-                        else keep.Add(sp);
-                    }
-                    if (removed == 0) continue;
-                    reps.Add(new BinReplace
-                    {
-                        Start = bin.Off - bin.HeaderLen,
-                        End = bin.Off + bin.Len,
-                        NewBytes = BuildBinPayload(MP.ArrayHeader(keep.Count), card, keep)
-                    });
-                }
-                catch (Exception ex) { res.Warnings.Add("MaterialTexturePropertyList 解析失败，已跳过：" + ex.Message); }
+                    Start = bin.Off - bin.HeaderLen,
+                    End = bin.Off + bin.Len,
+                    NewBytes = BuildBinPayload(bindings ? MP.ArrayHeader(keep.Count) : MP.MapHeader(keep.Count), card, keep)
+                });
             }
+            Filter(document.DictionaryBin, false);
+            int binding = document.Field("MaterialTexturePropertyList");
+            if (binding >= 0 && MP.Read(card, ref binding) is BinRef refs) Filter(refs, true);
 
             foreach (var id in ids) if (!found.Contains(id)) res.Missing.Add(id);
             res.RemovedRefs = removedRefs;
@@ -1384,8 +1394,7 @@ namespace KoiCardTexTool
             Buffer.BlockCopy(card, cur, outBytes, w, card.Length - cur); w += card.Length - cur;
             if (w != outBytes.Length) { res.Error = "内部错误：输出长度不一致"; return res; }
 
-            // 删除改变了 KKEx 块的大小：同步卡头里的块大小 / 数据长度（认不出布局则原样不动）
-            outBytes = CardHeader.AfterSplice(outBytes, reps[0].Start, outBytes.Length - card.Length);
+            outBytes = document.Finish(outBytes, reps[0].Start, reps[reps.Count - 1].End, ids);
 
             // ---- 4) 写出前自检 ----
             string err = VerifyRemoval(outBytes, ids, res.Warnings);
@@ -1393,18 +1402,6 @@ namespace KoiCardTexTool
             res.Bytes = outBytes;
             res.BytesAfter = outBytes.Length;
             return res;
-        }
-
-        /// <summary>同名键可能出现在贴图字节里；扫描下一个键之前先跳过整个值，
-        /// 避免把载荷里的偶然字符串当成键。解析失败时只前进 1 字节，保证不死循环。</summary>
-        static int NextKeyScan(byte[] card, int keyValuePos)
-        {
-            try
-            {
-                int next = MP.Skip(card, keyValuePos);
-                return next > keyValuePos ? next : keyValuePos + 1;
-            }
-            catch { return keyValuePos + 1; }
         }
 
         /// <summary>用「新头部 + 保留条目的原始字节」拼一个 bin32 载荷。</summary>
@@ -1431,56 +1428,15 @@ namespace KoiCardTexTool
         static string VerifyRemoval(byte[] card, HashSet<string> removed, List<string> warnings)
         {
             if (Card.PngEnd(card) < 0) return "PNG/IEND 结构损坏";
+            var document = CardDocument.Open(card);
             var dict = new HashSet<string>(StringComparer.Ordinal);
-            int from = 0;
-            while (true)
-            {
-                int kpos = Card.FindKeyFromCached(card, "TextureDictionary", from);
-                if (kpos < 0) break;
-                from = NextKeyScan(card, kpos);
-                int p = kpos;
-                var bin = MP.Read(card, ref p) as BinRef;
-                if (bin == null) continue;
-                try
-                {
-                    int count, headerEnd;
-                    var spans = MP.MapSpans(card, bin.Off, out count, out headerEnd);
-                    foreach (var sp in spans)
-                    {
-                        int q = sp.Start;
-                        object k = MP.Read(card, ref q);
-                        if (k != null) dict.Add(k.ToString());
-                    }
-                }
-                catch (Exception ex) { return "字典解析失败：" + ex.Message; }
-            }
+            foreach (var key in document.DictionaryMap.Keys) dict.Add(key.ToString());
             var dangling = new HashSet<string>(StringComparer.Ordinal);
-            from = 0;
-            while (true)
+            foreach (var row in Chara.Bindings(card))
             {
-                int kpos = Card.FindKeyFromCached(card, "MaterialTexturePropertyList", from);
-                if (kpos < 0) break;
-                from = NextKeyScan(card, kpos);
-                int p = kpos;
-                var bin = MP.Read(card, ref p) as BinRef;
-                if (bin == null) continue;
-                try
-                {
-                    int count, headerEnd;
-                    var spans = MP.ArraySpans(card, bin.Off, out count, out headerEnd);
-                    foreach (var sp in spans)
-                    {
-                        int q = sp.Start;
-                        var m = MP.Read(card, ref q) as MMap;
-                        if (m == null) continue;
-                        object id = m.Get("TexID");
-                        if (id == null) continue;
-                        string s = id.ToString();
-                        if (removed.Contains(s)) return "TexID " + s + " 仍被绑定表引用";
-                        if (!dict.Contains(s)) dangling.Add(s);
-                    }
-                }
-                catch (Exception ex) { return "绑定表解析失败：" + ex.Message; }
+                string id = row.TexId.ToString();
+                if (removed.Contains(id)) return "TexID " + id + " 仍被绑定表引用";
+                if (!dict.Contains(id)) dangling.Add(id);
             }
             foreach (var id in removed) if (dict.Contains(id)) return "TexID " + id + " 仍在字典里";
             if (dangling.Count > 0 && warnings != null)
@@ -1510,43 +1466,11 @@ namespace KoiCardTexTool
                 if (slotRules == null || !slotRules.TryGetValue(sk, out r) || r == null)
                 { off.Add(KName(sk) + "(未启用)"); continue; }
                 if (r.Format == "keep") { off.Add(KName(sk) + "(原样不动)"); continue; }
-                if (best == null) best = r.Clone();
-                else
-                {
-                    string f = Rank(r.Format) < Rank(best.Format) ? r.Format : best.Format;
-                    int sz = Math.Max(best.Size, r.Size);
-                    best = new Rule(f, sz)
-                    {
-                        // 锐化强度：取**最小**（最保守，谁也不被别人的强锐化带上）；
-                        // 只要有一个部位没指定（-1），结果就是 -1（跟随全局）。
-                        // 但"显式 0"是有意义的（这张不锐化），所以 -1 单独处理。
-                        SharpenPct = MergePct(best.SharpenPct, r.SharpenPct),
-                        SharpenMode = best.SharpenMode == r.SharpenMode ? best.SharpenMode : "",
-                        GrayA = best.GrayA == r.GrayA ? best.GrayA : -1
-                    };
-                }
+                best = RuleResolver.Merge(best, r);
             }
             if (off.Count > 0) { why = "被 " + string.Join("、", off.ToArray()) + " 共用，那些部位选择不动它"; return false; }
             merged = best;
             return best != null;
-        }
-
-        /// <summary>锐化强度合并：任一为 -1（跟随）→ 跟随；否则取较小者（保守）。
-        /// 0 是有效值（明确"这张不锐化"），不能被当成"没设"。</summary>
-        static int MergePct(int a, int b)
-        {
-            if (a < 0 || b < 0) return -1;
-            return Math.Min(a, b);
-        }
-
-        /// <summary>格式的"保守程度"，数字越小越保守（越不容易掉画质）。</summary>
-        static int Rank(string fmt)
-        {
-            if (fmt == "keep") return 0;
-            if (fmt == "png") return 1;
-            if (fmt == "auto") return 2;
-            if (fmt == "jpeg" || fmt == "jpg") return 3;
-            return 2;
         }
 
         /// <summary>槽位 → 名字（日志用）。人物卡的键（≥100000）会带上组名。</summary>
@@ -1556,7 +1480,7 @@ namespace KoiCardTexTool
         }
 
         /// <summary>槽位 → 名字（日志用）。</summary>
-        static List<string> OwnerNames(List<int> keys)
+        internal static List<string> OwnerNames(List<int> keys)
         {
             var l = new List<string>();
             if (keys == null) return l;
@@ -2015,8 +1939,10 @@ namespace KoiCardTexTool
         }
 
         // ---------- image helpers ----------
-        static Bitmap Load(byte[] raw)        {
-            using (var ms = new MemoryStream(raw, false))
+        static Bitmap Load(BinRef source)
+        {
+            // Keep the bounded stream alive until GDI+ has detached the decoded bitmap.
+            using (var ms = new MemoryStream(source.B, source.Off, source.Len, false))
             using (var im = Image.FromStream(ms, false, false))
                 return new Bitmap(im);
         }
@@ -2102,21 +2028,6 @@ namespace KoiCardTexTool
             Analyze(argb, out flatAlpha, out gray, out dummy, out dummy2);
         }
 
-        static Bitmap Resize(Bitmap src, int w, int h, bool gray, bool flatAlpha)
-        {
-            return Resize(src, w, h, gray, flatAlpha, false, false, false, false, 0, 0, null);
-        }
-
-        static Bitmap Resize(Bitmap src, int w, int h, bool gray, bool flatAlpha, bool detail)
-        {
-            return Resize(src, w, h, gray, flatAlpha, detail, false, false, false, 0, 0, null);
-        }
-
-        static Bitmap Resize(Bitmap src, int w, int h, bool gray, bool flatAlpha, bool detail, bool premul)
-        {
-            return Resize(src, w, h, gray, flatAlpha, detail, premul, false, false, 0, 0, null);
-        }
-
         /// <summary>同尺寸下的**精确**像素拷贝（不做任何插值）。
         /// 为什么需要：GDI+ 的 DrawImage 即使 1:1 + HighQualityBicubic 也会让像素挪动 ±1
         /// （实测某张灰度+alpha 贴图有近一半像素的灰阶差 1），这会破坏"无损"承诺。</summary>
@@ -2142,7 +2053,8 @@ namespace KoiCardTexTool
         }
 
         static Bitmap Resize(Bitmap src, int w, int h, bool gray, bool flatAlpha, bool detail, bool premul, bool denoise,
-                             bool alphaSharp, double sharpK, double sharpKEdge, string sharpMode)
+                             bool alphaSharp, double sharpK, double sharpKEdge, string sharpMode,
+                             ProcessingOptions options, TextureMetrics metrics)
         {
             // GDI+ cannot create a Graphics from an indexed bitmap, so resample into a normal
             // format first and only then (optionally) pack into 8bpp gray.
@@ -2158,7 +2070,6 @@ namespace KoiCardTexTool
             if (w == src.Width && h == src.Height)
             {
                 tmp = CopyExact(src, work);                  // 同尺寸：精确拷贝，绝不插值
-                Resample.SameSize++;
             }
             // ---- 第 1 步之二：放大（v2.33；目标大于源时才有这一步）----
             // 放在降采样分支**之前**决定路径：两者互斥（一个放大一个缩小），
@@ -2167,16 +2078,15 @@ namespace KoiCardTexTool
             {
                 // 核名从**只读**静态取：没有"按贴图指定放大核"这种需求，所以不存在逐贴图写静态的串味问题
                 // （锐化之所以要逐贴图传参，是因为它可以按贴图覆盖）。
-                tmp = Resample.Upscale(src, w, h, Resample.UpKernel, premul);
-                if (tmp != null) Resample.UpUsed++;
+                tmp = Resample.Upscale(src, w, h, options.UpKernel, premul);
             }
-            if (tmp == null && downscaled && detail && Resample.DetailMode)
+            if (tmp == null && downscaled && detail && options.DetailMode)
             {
                 // 【实验项 E】结构保留降采样：在"平均"这一步就保住细线/蕾丝。
-                tmp = Resample.StructGamma > 0 ? Resample.AreaStruct(src, w, h, premul, Resample.StructGamma) : null;
+                tmp = options.StructGamma > 0 ? Resample.AreaStruct(src, w, h, premul, options.StructGamma) : null;
                 if (tmp == null) tmp = Resample.Area(src, w, h, premul);      // 整数倍：块平均（快）
                 if (tmp == null) tmp = Resample.AreaF(src, w, h, premul);   // 非整数倍：分数权重面积平均
-                if (tmp != null) { Resample.AreaUsed++; areaPath = true; }
+                if (tmp != null) { metrics.AreaUsed++; areaPath = true; }
             }
             if (tmp == null)
             {
@@ -2194,18 +2104,18 @@ namespace KoiCardTexTool
             // ---- 第 2 步：降噪/去块（off / all / dirty）----
             // 只处理源自带 JPEG 伪影的（作者从 JPEG 导出的）。必须排在锐化**前面**：
             // 先锐化再降噪等于把刚放大的噪声又抹一遍，白费。
-            if (areaPath && denoise && Resample.Denoise != "off")
+            if (areaPath && denoise && options.Denoise != "off")
             {
                 bool dirty = false;
-                if (Resample.Denoise == "dirty")
+                if (options.Denoise == "dirty")
                 {
-                    dirty = Resample.Blockiness(src) > Resample.DirtyThreshold;
-                    if (dirty) Resample.DirtSeen++;
+                    dirty = Resample.Blockiness(src) > options.DirtyThreshold;
+                    if (dirty) metrics.DirtSeen++;
                 }
-                if (Resample.Denoise == "all" || dirty)
+                if (options.Denoise == "all" || dirty)
                 {
-                    Resample.Guided(tmp, Resample.DenoiseRadius, Resample.DenoiseEps);
-                    Resample.Denoised++;
+                    Resample.Guided(tmp, options.DenoiseRadius, options.DenoiseEps);
+                    metrics.Denoised++;
                 }
             }
 
@@ -2222,7 +2132,7 @@ namespace KoiCardTexTool
             {
                 if (sharpMode == "cas") Resample.CasInPlace(tmp, sharpK, alphaSharp, premul);
                 else Resample.UnsharpInPlace(tmp, sharpK, sharpKEdge, alphaSharp, premul);
-                Resample.SharpUsed++;
+                metrics.SharpUsed++;
             }
 
             // ---- 第 4 步：可选打包成 8bpp 灰度 ----
@@ -2312,8 +2222,6 @@ namespace KoiCardTexTool
                           slotRules, preset, 0, log, progress, cancel);
         }
 
-        /// <summary>charaGroupMask：人物卡专用 —— 位 g 置 1 表示「第 g 组（0=角色本体，1..7=换装）」参与压缩，
-        /// 0 = 不限制。一张贴图**所有拥有者所在组**都在掩码里才会动，与"共用贴图所有者全勾才动"一致。</summary>
         /// <summary>贴图级并行度：KOITEX_TEXJOBS 覆盖；默认 min(8, 核数)。
         /// 比卡级并行保守，是因为同一张卡里的贴图要共用一批大缓冲区，开太多反而互相抢内存带宽。</summary>
         public static int TexJobs(int total)
@@ -2347,32 +2255,70 @@ namespace KoiCardTexTool
                                           Dictionary<int, Rule> slotRules, Preset preset, int charaGroupMask,
                                           Action<string> log, Action<int, int> progress, Func<bool> cancel)
         {
+            return Repack(new ProcessingOptions(), src, dst, ProcessingOptions.CopyRules(plan), maxSize,
+                mode, quality, maskSize, only == null ? null : new List<string>(only), protectAlpha,
+                ProcessingOptions.CopyRules(slotRules), ProcessingOptions.CopyPreset(preset),
+                charaGroupMask, log, progress, cancel);
+        }
+
+        // The caller owns these frozen rules and settings for the full run.
+        internal static RepackResult Repack(ProcessingOptions options, string src, string dst,
+                                          Dictionary<string, Rule> plan, int maxSize, string mode,
+                                          int quality, int maskSize, List<string> only, bool protectAlpha,
+                                          Dictionary<int, Rule> slotRules, Preset preset, int charaGroupMask,
+                                          Action<string> log, Action<int, int> progress, Func<bool> cancel, bool preview = false)
+        {
             if (log == null) log = delegate (string s) { };
+            if (!preview && CardOutput.Same(src, dst))
+                return new RepackResult { Rc = 7, Reason = "压缩输出不能覆盖输入卡" };
+            try
+            {
+                if (cancel?.Invoke() == true) throw new OperationCanceledException();
+                return RepackCore(options, src, dst, plan, maxSize, mode, quality, maskSize, only, slotRules,
+                                  preset, charaGroupMask, log, progress, cancel, preview);
+            }
+            catch (OperationCanceledException)
+            {
+                return new RepackResult { Rc = 5, Reason = RepackResult.RcText(5) };
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is InvalidOperationException ||
+                                       ex is OverflowException || ex is ArgumentException || ex is IndexOutOfRangeException)
+            {
+                return new RepackResult { Rc = 4, Reason = ex.Message };
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return new RepackResult { Rc = 7, Reason = ex.Message };
+            }
+        }
+
+        static RepackResult RepackCore(ProcessingOptions options, string src, string dst, Dictionary<string, Rule> plan,
+            int maxSize, string mode, int quality, int maskSize, List<string> only,
+            Dictionary<int, Rule> slotRules, Preset preset, int charaGroupMask,
+            Action<string> log, Action<int, int> progress, Func<bool> cancel, bool preview = false,
+            byte[] snapshot = null, PreviewCache cache = null)
+        {
             if (slotRules == null && preset != null && preset.Parts.Count > 0)
                 slotRules = preset.Parts;
             var res = new RepackResult();
-            // 统计计数的起点快照：这些计数器是 [ThreadStatic] 的，取差值就能拿到"这一张卡"的准确数字，
-            // 并行处理多张卡时不会互相串台。
-            int cAreaU = Resample.AreaUsed, cSharpU = Resample.SharpUsed;
-            int cDen = Resample.Denoised, cDirt = Resample.DirtSeen;
-            int cJpU = JpegOpt.Used; long cJpS = JpegOpt.Saved;
-            byte[] b = ReadAll(src);
+            byte[] b = snapshot ?? ReadAll(src);
             res.CardBefore = b.Length;
 
             int end = Card.PngEnd(b);
             if (end < 0)
             {
-                if (SkipCopy.TryCopy(src, dst, res, log, "不是卡片（没有 PNG/IEND 结构）")) return res;
+                if (!preview && SkipCopy.TryCopy(src, dst, res, log, "不是卡片（没有 PNG/IEND 结构）", b, cancel, options.CopySkipped)) return res;
                 log("不是卡片（没有 PNG/IEND 结构）: " + src);
                 res.Rc = 2; res.Reason = RepackResult.RcText(2); return res;
             }
 
+            var document = CardDocument.Open(b);
             // ---- 同款检测 + 通用设置 ----
             // 预设是给「同款服装（只有贴图不同）」用的：拿绑定签名算匹配度，不像同款就别硬压
             // （部位规则套到别的衣服上只会误伤）。匹配度低于 minMatch 时默认跳过；
             // 勾了「不匹配服装使用通用设置压缩」则改用通用设置整卡统一压
             // —— 通用设置**只在这一种情况下生效**，绝不参与同款卡的部位规则。
-            bool uniformMode = false, forced = false;
+            bool uniformMode = false;
             if (preset != null)
             {
                 bool cardIsChara = Chara.IsCharaCard(b);
@@ -2381,7 +2327,7 @@ namespace KoiCardTexTool
                     // 种类都不同（人物卡预设套衣服卡 / 反之）→ 直接跳过，别硬套
                     res.Reason = L.F("预设是{0}，本卡是{1}",
                         preset.IsChara ? "人物卡预设" : "衣服卡预设", cardIsChara ? "人物卡" : "衣服卡");
-                    if (SkipCopy.TryCopy(src, dst, res, log, res.Reason)) return res;
+                    if (!preview && SkipCopy.TryCopy(src, dst, res, log, res.Reason, b, cancel, options.CopySkipped)) return res;
                     res.Rc = 6;
                     log("  [跳过] " + res.Reason);
                     return res;
@@ -2400,7 +2346,7 @@ namespace KoiCardTexTool
                     {
                         if (preset.ForceUniform && preset.Uniform != null && preset.Uniform.Format != "keep")
                         {
-                            uniformMode = true; forced = true;
+                            uniformMode = true;
                             log(L.F("  [不匹配服装] 与预设匹配度 {0:0.0}%（低于 {1:0.0}%）→ 按通用设置 {2}{3} 整卡压",
                                 sc * 100, preset.MinMatch * 100, preset.Uniform.Format,
                                 preset.Uniform.Size > 0 ? "/" + preset.Uniform.Size : "/不缩放"));
@@ -2411,7 +2357,7 @@ namespace KoiCardTexTool
                                 ? L.F("与预设不是同款服装（匹配度 {0:0.0}%），且没有可用的通用设置", sc * 100)
                                 : L.F("与预设不是同款服装（匹配度 {0:0.0}%，要求 ≥{1:0.0}%）",
                                                 sc * 100, preset.MinMatch * 100);
-                            if (SkipCopy.TryCopy(src, dst, res, log, res.Reason)) return res;
+                            if (!preview && SkipCopy.TryCopy(src, dst, res, log, res.Reason, b, cancel, options.CopySkipped)) return res;
                             res.Rc = 6;
                             log("  [跳过] " + res.Reason
                                 + (preset.ForceUniform ? " —— 如要压，命令行加 force=1（改用预设里的通用设置）"
@@ -2426,20 +2372,14 @@ namespace KoiCardTexTool
                 }
             }
 
-            int kpos = Card.FindKeyCached(b, "TextureDictionary");
-            if (kpos < 0)
+            var bin = document.DictionaryBin;
+            var dic = document.DictionaryMap;
+            if (dic == null)
             {
-                File.WriteAllBytes(dst, b);
-                log("无贴图（卡里没有 MaterialEditor TextureDictionary），已原样复制到 " + dst);
-                res.Rc = 3; res.Reason = RepackResult.RcText(3); res.CardAfter = res.CardBefore; return res;
+                res.Rc = 3; res.Reason = RepackResult.RcText(3);
+                if (!preview && SkipCopy.TryCopy(src, dst, res, log, res.Reason, b, cancel, options.CopySkipped)) return res;
+                return res;
             }
-            object holder = MP.Read(b, ref kpos);
-            var bin = holder as BinRef;
-            if (bin == null) { log("TextureDictionary 结构异常（不是 bin），未改动卡片"); res.Rc = 4; res.Reason = "TextureDictionary 不是 bin"; return res; }
-
-            int tp = bin.Off;
-            var dic = MP.Read(b, ref tp) as MMap;
-            if (dic == null) { log("TextureDictionary 不是 map，未改动卡片"); res.Rc = 4; res.Reason = "TextureDictionary 不是 map"; return res; }
 
             var props = Card.TextureProperties(b);
             res.PayloadBefore = bin.Len;
@@ -2449,7 +2389,7 @@ namespace KoiCardTexTool
             bool charaCard = Chara.IsCharaCard(b);
             Dictionary<object, List<int>> texSlots = null;
             Dictionary<object, List<string>> texSigs = null;
-            if (slotRules != null || charaGroupMask != 0 || (preset != null && preset.Textures.Count > 0) || ProtectOwn)
+            if (slotRules != null || charaGroupMask != 0 || (preset != null && preset.Textures.Count > 0) || options.ProtectOwn)
             {
                 texSlots = TexKeys(b, charaCard);
                 if (charaCard && (slotRules != null || charaGroupMask != 0))
@@ -2459,527 +2399,45 @@ namespace KoiCardTexTool
             }
             if (preset != null && preset.Textures.Count > 0)
                 texSigs = SigMap(b, charaCard);
-            Dictionary<object, List<string>> texShaders = NonalphaJpeg ? TexShaders(b) : null;   // 仅测试开关打开时才建
+            Dictionary<object, List<string>> texShaders = options.NonalphaJpeg ? TexShaders(b) : null;   // 仅测试开关打开时才建
             var usedPresetTex = new List<string>();
-
-            foreach (var kk in dic.Keys)
-            {
-                if (!(kk is long))
-                {
-                    log("贴图键不是整数（" + kk + "），本工具不支持，未改动卡片");
-                    res.Rc = 4;
-                    res.Reason = "贴图键不是整数（" + kk + "）";
-                    return res;
-                }
-            }
-
-            var inner = new MemoryStream();
-            var hdr = MP.MapHeader(dic.Keys.Count);
-            inner.Write(hdr, 0, hdr.Length);
 
             int total = dic.Keys.Count;
             // ---- 贴图级并行 ----
             // 一张贴图与另一张完全独立（各读各的字节、各算各的结果），只有**写 msgpack** 必须按原顺序。
             // 所以分两遍：并行把每张贴图算成 j.Out，再串行按顺序写入。日志也按原顺序缓存在 job 里一起打。
-            int texN = TexJobs(total);
+            var (texN, rowWorkers) = options.Workers.ForCard(total, b.Length, BatchScheduler.Available());
             if (texN > 1) log(L.F("  贴图级并行：{0} 路（KOITEX_TEXJOBS / texjobs=N 可改）", texN));
-            var jobs = new TexJob[total];
-            bool cancelled = false;
-
-            TexJob ProcessTex(int i)
+            var rules = new TextureRules(dic, props, plan, only, charaCard, charaGroupMask,
+                texSlots, slotRules, preset, texSigs, uniformMode);
+            using var sources = new RetrySources(64L * 1024 * 1024 / options.Workers.Cards);
+            var encoder = new TextureEncoder(options, mode, maxSize, maskSize, quality, rowWorkers, texSlots, texShaders, sources, cache);
+            var candidates = new TexJob[total];
+            var jobs = TextureScheduler.Run(total, texN, (index, stopped) =>
             {
-                object key = dic.Keys[i];
-                var j = new TexJob { Key = key };
-                Action<string> lg = delegate (string s) { if (s != null) j.Lines.Add(s); };
+                var full = encoder.Encode(rules.Resolve(index), stopped);
+                if (full == null || full.ErrorGain <= 0) return full;
+                var baseline = full.Baseline;
+                full.Baseline = null;
+                candidates[index] = full;
+                return baseline;
+            }, progress, cancel);
+            if (options.Adaptive == AdaptiveMode.Balanced)
+                TextureBudget.Apply(jobs, candidates,
+                    i => encoder.Encode(rules.Resolve(i), () => cancel?.Invoke() == true, candidates[i]), log, cancel);
 
+            // Release retained images before allocating the rebuilt card. The using
+            // declaration also handles cancellation and exceptional exits.
+            sources.Dispose();
+            if (options.Adaptive == AdaptiveMode.Balanced)
+                log($"  [reuse] decoded={sources.Hits} directPng={sources.DirectPngTrials}");
 
-                var v = dic.Vals[i] as BinRef;
-                if (v == null) return null;
-                byte[] raw = v.Bytes();
-                List<string> pl;
-                if (!props.TryGetValue(key, out pl)) pl = new List<string>();
-                string cls = Classes.Classify(pl);
-                string pstr = Card.PropsToString(pl);
-
-                Rule rule = null;
-                if (plan != null && plan.ContainsKey(cls)) rule = plan[cls];
-
-                bool keep = false;
-                if (rule != null) keep = rule.Format == "keep";
-                else if (only != null)
-                {
-                    keep = true;
-                    foreach (var sub in only)
-                        foreach (var p0 in pl)
-                            if ((p0 ?? "").ToLowerInvariant().Contains(sub)) { keep = false; break; }
-                }
-
-                // 人物卡组过滤：拥有它的组必须**全部**在掩码里，否则原样不动
-                if (charaGroupMask != 0 && charaCard)
-                {
-                    List<int> own = null;
-                    if (texSlots != null) texSlots.TryGetValue(key, out own);
-                    var off = new List<string>();
-                    if (own != null)
-                        foreach (var sk in own)
-                        {
-                            int g = Chara.KeyGroup(sk);
-                            if (g < 0 || g > 30 || (charaGroupMask & (1 << g)) == 0) off.Add(KName(sk));
-                        }
-                    if (off.Count > 0)
-                    {
-                        keep = true;
-                        lg(L.F("  [组过滤] TexID {0}: 属于未选中的 {1} —— 原样保留", key, string.Join("、", off.ToArray())));
-                        j.Skipped.Add(L.F("TexID {0} ({1}, {2}): 属于未选中的组", key, FmtName(Sniff(raw)), Human(raw.Length)));
-                    }
-                }
-
-                // 通用设置（整卡统一 / 不像同款强制）：先给整卡一个默认规则，再让部位/单张规则覆盖
-                if (uniformMode)
-                {
-                    keep = preset.Uniform.Format == "keep";
-                    rule = new Rule(preset.Uniform.Format, preset.Uniform.Size);
-                }
-
-                // 按部位模式：这张贴图的规则改由「拥有它的部位」决定（整卡统一时部位表不参与）
-                if (slotRules != null && !uniformMode)
-                {
-                    List<int> owners = null;
-                    if (texSlots != null) texSlots.TryGetValue(key, out owners);
-                    Rule merged; string why;
-                    if (MergeSlotRules(owners, slotRules, out merged, out why))
-                    {
-                        keep = false;
-                        rule = merged;                      // 覆盖类型表来的规则
-                        if (owners != null && owners.Count > 1)
-                            lg(L.F("  [共用] TexID {0}: {1} 张部位共享 → 按 {2}{3} 处理",
-                                key, owners.Count, merged.Format,
-                                merged.Size > 0 ? "/" + merged.Size : ""));
-                    }
-                    else
-                    {
-                        keep = true;
-                        string ownerTxt = owners == null || owners.Count == 0
-                            ? "没有任何部位引用" : string.Join(" + ", OwnerNames(owners).ToArray());
-                        lg(L.F("  [保留] TexID {0}: {1} —— {2}", key, ownerTxt, why));
-                        j.Skipped.Add(string.Format("TexID {0} ({1}, {2}): {3}", key, FmtName(Sniff(raw)),
-                            Human(raw.Length), why));
-                    }
-                }
-
-                // 预设里的「单张贴图规则」优先级最高：用户明确点过这一张，就不受部位/共用规则约束
-                // （强制套用通用设置时不用预设的单张规则 —— 那是给同款服装的，套到别的衣服上没意义）
-                if (preset != null && preset.Textures.Count > 0 && !forced)
-                {
-                    List<string> sg = null;
-                    if (texSigs != null) texSigs.TryGetValue(key, out sg);
-                    var hits = preset.Match(key, sg);
-                    if (hits.Count > 0)
-                    {
-                        Rule best = null;
-                        foreach (var h in hits)
-                        {
-                            if (best == null) best = new Rule(h.Format, h.Size);
-                            else best = new Rule(Rank(h.Format) < Rank(best.Format) ? h.Format : best.Format,
-                                                 Math.Max(best.Size, h.Size));
-                        }
-                        rule = best;
-                        keep = best.Format == "keep";
-                        j.PresetMatched++;
-                        if (j.UsedTex != null) j.UsedTex.Add(key.ToString());
-                        lg(L.F("  [预设] TexID {0}: 单张指定 {1}{2}", key, best.Format,
-                            best.Size > 0 ? "/" + best.Size : "/不缩放"));
-                    }
-                }
-
-                j.St = new TexStat { Id = key, Cls = cls, InBytes = raw.Length, Props = pstr };
-                var st = j.St;
-                TexFmt fmt = Sniff(raw);
-                byte[] outp;
-                // v2.33：这一张到底放大了没有。至少要活到下面那条"结果不比原图小就退回原字节"
-                // 的判断处（那个作用域比 up 的声明处浅），所以在外层声明。
-                bool upApplied = false;
-                string targetSize = null;      // 目标尺寸字符串（tw x th）；实际尺寸要在兜底判断之后才能定
-                if (keep)
-                {
-                    outp = raw; st.Fmt = "keep"; st.Mode = cls + "/原样";
-                }
-                else if (fmt == TexFmt.Hdr)
-                {
-                    // HDR 不是 Raster 图，走不了 GDI+：只能线性空间缩放后按 RGBE 重新编码
-                    // （格式保持 HDR，加载路径与原图完全一致，不会变成 JPEG/PNG）。
-                    st.Mode = "HDR";
-                    outp = ReduceHdr(raw, rule, mode, maxSize, maskSize, lg, ref st);
-                    if (outp == null) { outp = raw; st.Fmt = "orig"; st.Mode = "HDR 原样"; j.Skipped.Add(L.F("TexID {0} (HDR): 没有缩小（已在下限内或编码后更大），原样保留", key)); }
-                    else st.Fmt = "HDR";
-                }
-                else if (fmt != TexFmt.Png && fmt != TexFmt.Jpeg)
-                {
-                    outp = raw; st.Fmt = "orig"; st.Mode = FmtName(fmt) + " 原样";
-                    lg(L.F("  [跳过] TexID {0}: {1} 格式本工具不解码，原样保留（{2} 字节）",
-                        key, FmtName(fmt), raw.Length));
-                    j.Skipped.Add(L.F("TexID {0} ({1}): 本工具不认识这种格式，原样保留", key, FmtName(fmt)));
-                }
-                else
-                {
-                    try
-                    {
-                        int w = 0, h = 0;
-                        bool flatAlpha = true, gray = false;
-                        string origMode = "";
-                        byte[] pngNew = null, jpgNew = null;
-                        bool useJpg, autoMode;
-                        int cap;
-
-                        using (var src0 = Load(raw))
-                        {
-                            var swDec = Stopwatch.StartNew();
-                            w = src0.Width; h = src0.Height;
-                            origMode = Desc(src0.PixelFormat);
-                            using (var argb = ToArgb(src0))
-                            {
-                                bool alphaFlat05, alphaCircleOnly;
-                                Analyze(argb, out flatAlpha, out gray, out alphaFlat05, out alphaCircleOnly);
-                                swDec.Stop();
-                                j.TDecode += swDec.Elapsed.TotalMilliseconds;
-                                // ---- 内建 alpha 判据（v2.19）----
-                                // 工具**自己**决定格式时（auto）必须保证不丢有用的 alpha，判据只有两条：
-                                //   ① alpha 逐像素全为 255（JPEG 无 alpha 通道，没什么可丢）
-                                //   ② matcap 且"圆内几乎没有非不透明像素"（圆边掩罩，见 MatcapCircleJpeg 注释）
-                                // 非 255 的 alpha 只要落在会被采样到的区域，就可能是真的不透明度 ——
-                                // 实测教训：maintex 的 alpha 恒等于 230 时，那是**大片半透明布料**。
-                                bool alphaOk = flatAlpha || (MatcapCircleJpeg && cls == "matcap" && alphaCircleOnly);
-                                if (rule != null)
-                                {
-                                    string pref = string.IsNullOrEmpty(rule.Format) ? "auto" : rule.Format;
-                                    cap = rule.Size > 0 ? rule.Size : Math.Max(w, h);
-                                    // 显式选了 JPEG 就**真的**是 JPEG：不受上面那条内建判据约束。
-                                    // （以前这里挂着一个「保护 alpha」开关，勾着的时候「全部 JPEG」其实不全 JPEG，
-                                    //   名不副实；v2.19 起把开关删掉，显式选择 = 显式承担后果。）
-                                    useJpg = pref == "jpeg" ? true
-                                           : (pref == "png" ? false : (alphaOk && !Risky(pl)));
-                                    autoMode = pref == "auto";
-                                }
-                                else
-                                {
-                                    useJpg = mode == "jpg" ? true : (mode == "auto" ? (alphaOk && !Risky(pl)) : false);
-                                    autoMode = mode == "auto";
-                                    cap = useJpg ? maxSize : maskSize;
-                                }
-
-                                // ---- 【测试开关】按类型强制转 JPEG（例如 forcejpg=matcap）----
-                                // 依据是**游戏内实测**：matcap 转 JPEG 观感基本无影响。
-                                // 注意 JPEG 没有 alpha → 会丢 alpha；这里统计"被强制转但 alpha 非平坦"的张数，
-                                // 让风险面可见（上一轮凭空多出反光就是丢了在用着的 alpha）。
-                                if (ForceJpgClasses.Count > 0 && !keep && ForceJpgClasses.Contains(cls)
-                                    && (ForceJpgAlphaLevel == 0
-                                        || (ForceJpgAlphaLevel == 1 && flatAlpha)
-                                        || (ForceJpgAlphaLevel == 2 && (flatAlpha || alphaCircleOnly))))
-                                {
-                                    if (!useJpg)
-                                    {
-                                        useJpg = true; autoMode = false;
-                                        j.NShaderJpeg++;
-                                        if (!flatAlpha) j.NForcedAlphaLost++;
-                                        if (j.NShaderJpeg <= 12)
-                                            lg(L.F("  [强制JPEG] TexID {0}（{1}，{2}）alpha{3}",
-                                                key, cls, w + "x" + h, flatAlpha ? "平坦"
-                                                    : (alphaCircleOnly ? "非平坦但只在圆外（安全）" : "**非平坦→会丢**")));
-                                        if (cap <= 0) cap = maxSize;
-                                    }
-                                }
-
-                                // ---- 【测试开关】非 alpha 着色器的贴图强制转 JPEG ----
-                                // 两道闸门都要过：① 材质用的 shader 名都不含 "alpha"
-                                //                ② **alpha 全为 255**（JPEG 没有 alpha 通道，先确认没东西可丢）
-                                // 只靠 ① 会踩坑：KKUTS/Goo 名字里没 alpha 却用 alpha；连 main_opaque 也用
-                                // （AlphaTest 队列 + _Cutoff）。实测丢 alpha 会让材质凭空多出满值反光。
-                                if (NonalphaJpeg && !keep && flatAlpha && AllShadersNonAlpha(texShaders, key))
-                                {
-                                    if (!useJpg)
-                                    {
-                                        useJpg = true; autoMode = false;
-                                        j.NShaderJpeg++;
-                                        if (j.NShaderJpeg <= 12)
-                                        {
-                                            List<string> sn = null; texShaders.TryGetValue(key, out sn);
-                                            lg(L.F("  [非alpha转JPEG] TexID {0}（{1}，{2}）shader={3}",
-                                                key, cls, w + "x" + h, sn == null ? "?" : string.Join("/", sn.ToArray())));
-                                        }
-                                        if (cap <= 0) cap = maxSize;
-                                    }
-                                }
-
-                                // ---- 独占贴图保护：只被一个部位引用的贴图，放宽上限 ----
-                                // 依据：这类贴图体积占比小（实测全卡 8.4%），却承载该部位 100% 的自身细节；
-                                // 按字节加权的质量评估和统一上限都会低估它。放宽后仍受"不放大"约束。
-                                if (ProtectOwn && !keep)
-                                {
-                                    List<int> ownSlots = null;
-                                    if (texSlots != null) texSlots.TryGetValue(key, out ownSlots);
-                                    if (ownSlots != null && ownSlots.Count == 1)
-                                    {
-                                        int pc = ProtectOwnMax > 0 ? ProtectOwnMax : Math.Max(w, h);
-                                        if (pc > cap)
-                                        {
-                                            cap = pc;
-                                            j.NOwnProtected++;
-                                            if (j.NOwnProtected <= 12)
-                                                lg(L.F("  [独占保护] TexID {0}（{1}）只属于「{2}」→ 最大边放宽到 {3}",
-                                                    key, cls, KName(ownSlots[0]), pc));
-                                        }
-                                    }
-                                }
-
-                                // ---- 按贴图/按部位覆盖：锐化强度、锐化方式、灰度 2 通道 ----
-                                // rule 可能是类型表规则、部位合并规则或单张贴图规则，这三项要么"跟随全局"(-1/空)
-                                // 要么是个明确值。算成**局部变量**往下传 —— 贴图是并行处理的，
-                                // 绝不能为了让某张贴图用别的强度去改 Resample 的静态字段（会串味）。
-                                int shPct = (rule != null && rule.SharpenPct >= 0) ? rule.SharpenPct : Resample.SharpenPct;
-                                string shMode = (rule != null && !string.IsNullOrEmpty(rule.SharpenMode))
-                                                ? rule.SharpenMode : Resample.SharpMode;
-                                double shK = Resample.Sharpen * shPct / 100.0;
-                                double shKEdge = Math.Max(Resample.SharpenEdgeMax, Resample.Sharpen) * shPct / 100.0;
-                                bool grayA = (rule != null && rule.GrayA >= 0) ? rule.GrayA == 1 : PngEnc.UseGrayAlpha;
-                                // ---- v2.33：放大（目标尺寸大于源尺寸）----
-                                // 规则链选出来的 rule（单张贴图 > 按部位 > 类型表）里 Up 明确就听它的，
-                                // 否则跟随全局 Resample.UpGlobal。默认全局是 0（不放大），所以不开这个功能时
-                                // 下面的运算结果与 2.32 完全一致。
-                                int up = (rule != null && rule.Up >= 0) ? rule.Up : Resample.UpGlobal;
-                                bool upBlockedData = false, upBlockedCap = false;
-                                if (up > 1)
-                                {
-                                    if (Resample.IsDataClass(cls))
-                                    {
-                                        // 法线/掩罩/高度不放大的理由不是"不好看"，而是**没意义还很贵**：
-                                        // 它们的采样方式决定了更大尺寸不会带来新信息，而插值会改动语义
-                                        // （法线要保单位长度与方向、掩罩是权重）。白白 3 倍体积。
-                                        up = 0; upBlockedData = true;
-                                    }
-                                    else if (cap <= 0)
-                                    {
-                                        // 「最大边 = 不缩放」是明确表态：那就连放大也不做。
-                                        up = 0; upBlockedCap = true;
-                                    }
-                                    else
-                                    {
-                                        int ceiling = cap < Resample.UpCeiling ? cap : Resample.UpCeiling;
-                                        int longEdge = Math.Max(w, h);
-                                        while (up > 1 && (longEdge * up) > ceiling) up = (up >= 4) ? 2 : 0;
-                                        if (up <= 1) { up = 0; upBlockedCap = true; }
-                                    }
-                                }
-                                double sc = (up > 1)
-                                            ? up
-                                            : ((cap > 0 && Math.Max(w, h) > cap) ? (double)cap / Math.Max(w, h) : 1.0);
-                                int tw = Math.Max(1, (int)Math.Round(w * sc));
-                                int th = Math.Max(1, (int)Math.Round(h * sc));
-                                // 诊断（KOITEX_UPDEBUG=1）：把放大的决策输入与结果逐张打出来。
-                                // 排查"日志说放大了、产物却没变"这类问题时，没有这条只能靠猜。
-                                if (Environment.GetEnvironmentVariable("KOITEX_UPDEBUG") == "1")
-                                    lg(L.F("  [UPDBG] TexID {0} cls={1} 源={2}x{3} cap={4} up={5} sc={6:0.###} "
-                                        + "目标={7}x{8} useJpg={9} fmt={10} grayA={11}",
-                                        key, cls, w, h, cap, up, sc, tw, th, useJpg, fmt, grayA));
-                                if (up > 1)
-                                {
-                                    upApplied = true;
-                                    j.NUp++;
-                                    j.UpPixelsBefore += (long)w * h;
-                                    j.UpPixelsAfter += (long)tw * th;
-                                    if (j.NUp <= 20) j.UpIds.Add(key.ToString());
-                                }
-                                else if (upBlockedData) j.NUpBlockedData++;
-                                else if (upBlockedCap) j.NUpBlockedCap++;
-                                // ---- 纯无损快路径：分辨率不变 + 结果是 PNG 时**完全绕开 GDI+** ----
-                                // 为什么必须绕：GDI+ 内部用预乘 alpha，解码→绘制→编码这一圈会让
-                                //   · alpha=0 的像素 RGB 被清成 0（实测 198→0）
-                                //   · 半透明像素的 RGB 产生 ±1~4 的舍入
-                                // 也就是"保持原分辨率 + 重编码"其实**不是无损**。而 PngEnc 自己解 IDAT、
-                                // 自己做自适应滤波与 zlib-ng、自己降通道（严格校验 R==G==B），全程不碰 GDI+，
-                                // 实测像素逐位不变，还能省 44~49%。所以这里直接对**原字节**做。
-                                // v2.33：这里必须是 sc == 1.0（**正好不变**），不能写 sc >= 1.0 ——
-                                // 放大时 sc > 1，走这条快路径会把放大请求整个吞掉（尺寸根本不改）。
-                                if (!useJpg && fmt == TexFmt.Png && sc == 1.0)
-                                {
-                                    string lkind;
-                                    var swRe = Stopwatch.StartNew();
-                                    byte[] lossless = PngEnc.Recompress(raw, grayA, out lkind);
-                                    j.TReopt += swRe.Elapsed.TotalMilliseconds;
-                                    if (lossless != null && lossless.Length < raw.Length)
-                                    {
-                                        j.PngPacked++;
-                                        j.PngSaved += raw.Length - lossless.Length;
-                                        j.NKeepOpt++;
-                                        j.KeepOptSaved += raw.Length - lossless.Length;
-                                        if (!string.IsNullOrEmpty(lkind))
-                                        {
-                                            j.NGrayAlpha++;
-                                            j.GrayAlphaSaved += raw.Length - lossless.Length;
-                                            j.GrayAlphaIds.Add(key.ToString());
-                                        }
-                                        outp = lossless; st.Fmt = "PNG*";
-                                        st.Mode = origMode + (flatAlpha ? "" : " 有alpha") + "（无损优化）";
-                                    }
-                                    else
-                                    {
-                                        outp = raw; st.Fmt = "orig"; j.NSame++;
-                                        st.Mode = origMode + "（无损优化后没更小，原样）";
-                                    }
-                                    st.OutBytes = outp.Length;
-                                    j.St.OutBytes = outp.Length; j.Out = outp; return j;
-                                }
-                                bool detail = Resample.Applies(cls);
-                                bool premul = Resample.Premul && !Resample.IsDataClass(cls);
-                                bool den = !Resample.IsDataClass(cls);      // 降噪只对彩色贴图（数据贴图的"噪声"是内容）
-                                // alpha 也锐化：只对数据类贴图，且**alpha 必须是真的数据**。
-                                // 实测多数法线的 alpha 是作者工具写的占位常数 127（p5=p95=127），
-                                // 锐化它只会放大离群点 —— 体积 +0.37% 而画质无收益，所以那种跳过。
-                                bool alphaSharp = Resample.SharpAlphaData && Resample.IsDataClass(cls) && !alphaFlat05
-                                                  && Environment.GetEnvironmentVariable("KOITEX_NOALPHASHARP") != "1";
-                                Bitmap small = null;
-                                var swRs = Stopwatch.StartNew();
-                                try
-                                {
-                                    // v2.33：只有 sc **正好等于 1** 才用原尺寸（走 CopyExact 精确拷贝）。
-                                    // 原来的写法是 (sc < 1.0) ? 目标 : 原尺寸 —— 放大时 sc > 1 会落到
-                                    // 原尺寸那一支，放大被静默吞掉（尺寸根本没变，还查不出原因）。
-                                    small = (sc == 1.0) ? Resize(argb, w, h, gray, flatAlpha, detail, premul, den, alphaSharp,
-                                                                shK, shKEdge, shMode)
-                                                       : Resize(argb, tw, th, gray, flatAlpha, detail, premul, den, alphaSharp,
-                                                                shK, shKEdge, shMode);
-                                }
-                                finally { j.TResize += swRs.Elapsed.TotalMilliseconds; }
-                                using (small)
-                                {
-                                    var swP = Stopwatch.StartNew();
-                                    pngNew = EncodePng(small);
-                                    j.TPng += swP.Elapsed.TotalMilliseconds;
-                                    var swJ = Stopwatch.StartNew();
-                                    if (useJpg)
-                                    {
-                                        using (var rgb = (small.PixelFormat == PixelFormat.Format24bppRgb || small.PixelFormat == PixelFormat.Format32bppArgb)
-                                                         ? small : To24(small))
-                                            jpgNew = EncodeJpeg(rgb, quality);
-                                    }
-                                    j.TJpg += swJ.Elapsed.TotalMilliseconds;
-                                }
-                                st.Before = w + "x" + h;
-                                targetSize = tw + "x" + th;
-                                st.After = targetSize;
-                            }
-                        }
-
-                        // 这里的"无损再优化"跑在降采样那一段之外，所以 grayA 要重新算一遍
-                        // （同名变量不能在同一方法的外层再声明，故叫 grayAKeep）。
-                        bool grayAKeep = (rule != null && rule.GrayA >= 0) ? rule.GrayA == 1 : PngEnc.UseGrayAlpha;
-                        string fmtName = "PNG";
-                        byte[] use = pngNew;
-                        if (useJpg)
-                        {
-                            if (autoMode && jpgNew.Length >= pngNew.Length) { use = pngNew; fmtName = "PNG"; }
-                            else { use = jpgNew; fmtName = "JPEG"; }
-                        }
-                        // v2.33：**放大过的贴图不走这条兜底**。
-                        // 这条规则的本意是"压缩不该让贴图比原来还大"，对缩小/重编码是正确的；
-                        // 但放大后必然比原图大 —— 照这条退回原字节，等于把放大结果原地丢掉，
-                        // 而且日志里还写着目标尺寸（st.After 是 tw x th），看起来像"放大了"。
-                        // 实测就是这样骗过去的：日志报 2048x2048，产物里其实是原始 1024x1024。
-                        if (!upApplied && use.Length >= raw.Length) { use = raw; fmtName = "orig"; j.NSame++; }
-                        // 无损再优化 JPEG：最优哈夫曼（像素逐位不变）。同样只在"本来就用我们
-                        // 重编码出来的 JPEG"时替换 —— 不改变哪些贴图走 JPEG。
-                        if (ReferenceEquals(use, jpgNew) && JpegOpt.Enabled)
-                        {
-                            var swR2 = Stopwatch.StartNew();
-                            byte[] optJ = JpegOpt.Optimize(use);
-                            j.TReopt += swR2.Elapsed.TotalMilliseconds;
-                            if (optJ != null && optJ.Length < use.Length) use = optJ;
-                        }
-                        // 无损再压缩 PNG：解 GDI+ 产物的扫描线 → 自适应滤波 + zlib-ng。
-                        if (ReferenceEquals(use, pngNew))
-                        {
-                            string gtag;
-                            var swR3 = Stopwatch.StartNew();
-                            byte[] altPng = PngEnc.Recompress(pngNew, grayAKeep, out gtag);
-                            j.TReopt += swR3.Elapsed.TotalMilliseconds;
-                            if (altPng != null && altPng.Length < use.Length)
-                            {
-                                j.PngPacked++;
-                                j.PngSaved += use.Length - altPng.Length;
-                                if (gtag.Length > 0) { j.NGrayAlpha++; j.GrayAlphaSaved += use.Length - altPng.Length; j.GrayAlphaIds.Add(key.ToString()); }
-                                use = altPng;
-                            }
-                        }
-                        // ---- 关键补漏：**原图本身就比我们重编码更小**的那些贴图，
-                        // 以前是逐字节沿用（fmtName="orig"），于是无损重压缩/无损 JPEG 优化**从没跑过**。
-                        // 实测这些原图里能再省 6%~48%（个别反而更大 → 所以仍然"只在更小时替换"）。
-                        // 两条路都是**像素逐位不变**，所以这一步不引入任何精度损失。
-                        if (ReferenceEquals(use, raw))
-                        {
-                            byte[] opt = null; string kind = null;
-                            var swR4 = Stopwatch.StartNew();
-                            if (fmt == TexFmt.Png) opt = PngEnc.Recompress(raw, grayAKeep, out kind);
-                            else if (fmt == TexFmt.Jpeg && JpegOpt.Enabled) opt = JpegOpt.Optimize(raw);
-                            j.TReopt += swR4.Elapsed.TotalMilliseconds;
-                            if (opt != null && opt.Length < use.Length)
-                            {
-                                j.NKeepOpt++;
-                                j.KeepOptSaved += use.Length - opt.Length;
-                                if (fmt == TexFmt.Png)
-                                {
-                                    j.PngPacked++;
-                                    j.PngSaved += use.Length - opt.Length;
-                                    if (kind != null && kind.Length > 0) { j.NGrayAlpha++; j.GrayAlphaSaved += use.Length - opt.Length; j.GrayAlphaIds.Add(key.ToString()); }
-                                }
-                                use = opt;
-                                fmtName = fmt == TexFmt.Png ? "PNG*" : "JPEG*";
-                                j.NSame--;                       // 不再是"原样"，字节变了（但像素没变）
-                            }
-                        }
-                        outp = use; st.Fmt = fmtName;
-                        st.Mode = origMode + (flatAlpha ? "" : " 有alpha");
-                        // 日志的「结果尺寸」必须报**实际写出去**的尺寸：退回原字节时（包括下面那条
-                        // "结果不比原图小就退回"的兜底）装进卡里的就是源尺寸。
-                        // 不修的话日志会写着目标尺寸（例如 2048x2048），产物里却是 1024x1024 —— 会被骗很久。
-                        if (targetSize != null)
-                            st.After = ReferenceEquals(use, raw) ? (w + "x" + h) : targetSize;
-                    }
-                    catch (Exception ex)
-                    {
-                        // 一张贴图解码失败不能废掉整张卡：原样保留这一张，其余照常压。
-                        outp = raw; st.Fmt = "orig"; st.Mode = FmtName(fmt) + " 解码失败，原样";
-                        lg(L.F("  [跳过] TexID {0} ({1}, {2} 字节): {3} —— 这一张原样保留，其余继续",
-                            key, FmtName(fmt), raw.Length, ex.Message));
-                        j.Skipped.Add(L.F("TexID {0} ({1}, {2} 字节): 解码失败 —— {3}", key, FmtName(fmt), raw.Length, ex.Message));
-                    }
-                }
-
-                j.St.OutBytes = outp.Length;
-                j.Out = outp;
-                return j;
-            }
-
-            if (texN > 1)
-                System.Threading.Tasks.Parallel.For(0, total,
-                    new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = texN },
-                    delegate (int i) { jobs[i] = ProcessTex(i); });
-            else
-                for (int i = 0; i < total; i++) jobs[i] = ProcessTex(i);
-
-            if (cancelled) { log("已取消，未写出文件。"); res.Rc = 5; res.Reason = RepackResult.RcText(5); return res; }
-
-            // ---- 串行收尾：按原顺序写 msgpack、合并计数、按原顺序打日志 ----
-            int done = 0;
+            // Keep diagnostics in dictionary order regardless of worker completion order.
             for (int i = 0; i < total; i++)
             {
                 var j = jobs[i];
-                done++;
-                if (progress != null) progress(done, total);
-                if (j == null) continue;
                 foreach (var ln in j.Lines) log(ln);
-                var kb = MP.Int((long)j.Key);
-                inner.Write(kb, 0, kb.Length);
-                var bb = MP.Bin32(j.Out);
-                inner.Write(bb, 0, bb.Length);
+                res.Metrics.Add(j.Metrics);
                 res.Stats.Add(j.St);
                 if (j.St.Fmt == "JPEG") res.NJpg++;
                 else if (j.St.Fmt == "PNG") res.NPng++;
@@ -2988,8 +2446,8 @@ namespace KoiCardTexTool
                 res.NSame += j.NSame; res.PngPacked += j.PngPacked; res.PngSaved += j.PngSaved;
                 res.NKeepOpt += j.NKeepOpt; res.KeepOptSaved += j.KeepOptSaved;
                 res.NOwnProtected += j.NOwnProtected;
-    res.NShaderJpeg += j.NShaderJpeg;
-    res.NForcedAlphaLost += j.NForcedAlphaLost;
+                res.NShaderJpeg += j.NShaderJpeg;
+                res.NForcedAlphaLost += j.NForcedAlphaLost;
                 res.NGrayAlpha += j.NGrayAlpha; res.GrayAlphaSaved += j.GrayAlphaSaved;
                 foreach (var g in j.GrayAlphaIds) res.GrayAlphaIds.Add(g);
                 // v2.33 放大
@@ -3004,11 +2462,11 @@ namespace KoiCardTexTool
             }
 
             var swPack = Stopwatch.StartNew();
-            byte[] newBin = inner.ToArray();
-            int oldHdrAt;
-            byte[] outBytes = MP.ReplaceBin(b, bin, newBin, out oldHdrAt);   // (the old header is 2/3/5 bytes, see BinRef.HeaderLen)
-            outBytes = CardHeader.AfterSplice(outBytes, oldHdrAt, outBytes.Length - b.Length);   // keep KKEx size / data length true
-            File.WriteAllBytes(dst, outBytes);
+            if (cancel?.Invoke() == true) throw new OperationCanceledException();
+            var output = document.Plan(jobs, out int payloadSize);
+            if (!VerifyTextures(dic, jobs, cancel, out res.Verification))
+                throw new InvalidDataException(res.Verification);
+            if (!preview) CardOutput.Write(dst, output, cancel, file => document.CheckOutput(file, jobs, payloadSize));
             res.TPack += swPack.Elapsed.TotalMilliseconds;
 
             log(string.Format("{0,-10} {1,-9} {2,-11} {3,-11} {4,11} {5,11}  {6,-6} {7,-20} {8}",
@@ -3018,8 +2476,8 @@ namespace KoiCardTexTool
                     s.Id, s.Cls, s.Before, s.After, s.InBytes, s.OutBytes, s.Fmt, s.Mode,
                     s.Props.Length > 56 ? s.Props.Substring(0, 56) : s.Props));
             res.NTex = res.Stats.Count;
-            res.PayloadAfter = newBin.Length;
-            res.CardAfter = outBytes.Length;
+            res.PayloadAfter = payloadSize;
+            res.CardAfter = output.Length;
             if (preset != null && preset.Textures.Count > 0)
             {
                 // 预设里哪些单贴图规则在本卡没落地（换版本/换材质时会有）——不静默吞掉
@@ -3045,16 +2503,17 @@ namespace KoiCardTexTool
                     res.PngPacked, Human(res.PngSaved)));
             if (res.NOwnProtected > 0)
                 log(L.F("  （其中 {0} 张是「独占贴图」（只被一个部位引用），已按 {1} 的放宽上限处理）",
-                    res.NOwnProtected, ProtectOwnMax > 0 ? ProtectOwnMax + "px" : "原尺寸"));
+                    res.NOwnProtected, options.ProtectOwnMax > 0 ? options.ProtectOwnMax + "px" : "原尺寸"));
             if (res.NKeepOpt > 0)
                 log(L.F("  （另有 {0} 张走「不经 GDI+ 的纯无损路径」：直接对原字节做无损再压缩+降通道，省 {1}，像素逐位不变）",
                     res.NKeepOpt, Human(res.KeepOptSaved)));
-            int dAreaU = Resample.AreaUsed - cAreaU, dSharpU = Resample.SharpUsed - cSharpU;
-            int dDen = Resample.Denoised - cDen, dDirt = Resample.DirtSeen - cDirt;
-            int dJpU = JpegOpt.Used - cJpU; long dJpS = JpegOpt.Saved - cJpS;
-            if (Resample.Denoise != "off")
+            var metrics = res.Metrics;
+            int dAreaU = metrics.AreaUsed, dSharpU = metrics.SharpUsed;
+            int dDen = metrics.Denoised, dDirt = metrics.DirtSeen;
+            int dJpU = metrics.JpegUsed; long dJpS = metrics.JpegSaved;
+            if (options.Denoise != "off")
                 log(L.F("  （降噪模式 {0}：命中脏源 {1} 张，实际降噪 {2} 张）",
-                    Resample.Denoise, dDirt, dDen));
+                    options.Denoise, dDirt, dDen));
             if (dAreaU > 0)
                 log(L.F("  （其中 {0} 张数据贴图走了面积平均{1}）",
                     dAreaU, dSharpU > 0 ? " + 低分辨率域轻度锐化" : ""));
@@ -3066,14 +2525,14 @@ namespace KoiCardTexTool
                     res.NGrayAlpha, Human(res.GrayAlphaSaved), string.Join(", ", res.GrayAlphaIds.ToArray())));
             if (res.NUp > 0)
                 log(L.F("  【放大】{0} 张真放大了（{1} 核，像素 {2} -> {3}，{4:0.0} 倍）：TexID {5}",
-                    res.NUp, Resample.UpKernel, res.UpPixelsBefore, res.UpPixelsAfter,
+                    res.NUp, options.UpKernel, res.UpPixelsBefore, res.UpPixelsAfter,
                     (double)res.UpPixelsAfter / Math.Max(1, res.UpPixelsBefore),
                     string.Join(", ", res.UpIds.ToArray())));
             if (res.NUpBlockedData > 0 || res.NUpBlockedCap > 0)
                 log(L.F("  【放大】被挡下 {0} 张（数据贴图 {1} 张——法线/掩罩/高度放大没有意义且体积 ×3；"
                     + "上限装不下 {2} 张——{3}）",
                     res.NUpBlockedData + res.NUpBlockedCap, res.NUpBlockedData, res.NUpBlockedCap,
-                    Resample.UpCeiling > 0 ? "放大会越过「最大边」或 " + Resample.UpCeiling + "px 硬上限"
+                    options.UpCeiling > 0 ? "放大会越过「最大边」或 " + options.UpCeiling + "px 硬上限"
                                           : "放大会越过「最大边」"));
             log(L.F("贴图载荷: {0} -> {1} 字节（{2:0.00} MB -> {3:0.00} MB）",
                 res.PayloadBefore, res.PayloadAfter, res.PayloadBefore / 1048576.0, res.PayloadAfter / 1048576.0));
@@ -3089,12 +2548,12 @@ namespace KoiCardTexTool
                     + "ms / PNG编码 " + res.TPng.ToString("0") + "ms / JPEG编码 " + res.TJpg.ToString("0")
                     + "ms / 无损再优化 " + res.TReopt.ToString("0") + "ms / 打包 " + res.TPack.ToString("0")
                     + "ms ｜ 合计 " + tot.ToString("0") + "ms（贴图 " + res.NTex + " 张）");
-                log("  [耗时·PNG内部] 解压 " + PngEnc.TInflate.ToString("0") + "ms / 反滤波+自适应滤波 "
-                    + PngEnc.TFilter.ToString("0") + "ms / deflate " + PngEnc.TDeflate.ToString("0")
-                    + "ms / 其余 " + (res.TReopt - PngEnc.TInflate - PngEnc.TFilter - PngEnc.TDeflate).ToString("0")
-                    + "ms ｜ Recompress " + PngEnc.NRecomp + " 次，Pack " + PngEnc.NPack + " 次");
-                log("  [耗时·PNG量] 送 deflate 扫描线 " + (PngEnc.TDeflateBytes / 1048576.0).ToString("0.0")
-                    + " MB；灰度优先救回 " + PngEnc.GraySkippedColor + " 次（省掉整轮彩色版滤波+deflate）");
+                log("  [耗时·PNG内部] 解压 " + metrics.TInflate.ToString("0") + "ms / 反滤波+自适应滤波 "
+                    + metrics.TFilter.ToString("0") + "ms / deflate " + metrics.TDeflate.ToString("0")
+                    + "ms / 其余 " + (res.TReopt - metrics.TInflate - metrics.TFilter - metrics.TDeflate).ToString("0")
+                    + "ms ｜ Recompress " + metrics.NRecomp + " 次，Pack " + metrics.NPack + " 次");
+                log("  [耗时·PNG量] 送 deflate 扫描线 " + (metrics.TDeflateBytes / 1048576.0).ToString("0.0")
+                    + " MB；灰度优先救回 " + metrics.GraySkippedColor + " 次（省掉整轮彩色版滤波+deflate）");
             }
             res.Rc = 0;
             return res;
@@ -3310,39 +2769,44 @@ namespace KoiCardTexTool
         public static bool QuickVerify(string path, out string msg)
         {
             msg = "";
-            byte[] b = ReadAll(path);
-            if (Card.PngEnd(b) < 0) { msg = "没有 IEND"; return false; }
-            int kpos = Card.FindKeyCached(b, "TextureDictionary");
-            if (kpos < 0) { msg = "无贴图字典"; return true; }
-            object holder = MP.Read(b, ref kpos);
-            var br = holder as BinRef;
-            if (br == null) { msg = "字典结构异常"; return false; }
-            int p = br.Off;
-            var dic = MP.Read(b, ref p) as MMap;
-            if (dic == null) { msg = "字典不是 map"; return false; }
+            try { return VerifyTextures(ReadAll(path), out msg); }
+            catch (Exception ex) { msg = ex.Message; return false; }
+        }
+
+        internal static bool VerifyTextures(byte[] b, out string msg) =>
+            VerifyTextures(CardDocument.Open(b).DictionaryMap, null, null, out msg);
+
+        internal static bool VerifyTextures(MMap dic, TexJob[] jobs, Func<bool> cancel, out string msg)
+        {
+            if (dic == null) { msg = "无贴图字典"; return false; }
             int n = 0, nHdr = 0, nOther = 0;
             for (int i = 0; i < dic.Keys.Count; i++)
             {
-                var v = dic.Vals[i] as BinRef;
-                if (v == null) continue;
-                var raw = v.Bytes();
-                var fmt = Sniff(raw);
+                if (cancel?.Invoke() == true) throw new OperationCanceledException();
+                byte[] replacement = jobs?[i].Out;
+                var v = replacement == null ? (BinRef)dic.Vals[i] : new BinRef { B = replacement, Len = replacement.Length };
+                var fmt = Sniff(v);
                 if (fmt == TexFmt.Png || fmt == TexFmt.Jpeg)
                 {
-                    try { using (var im = Image.FromStream(new MemoryStream(raw, false), false, false)) { var _ = im.Width; } }
+                    try
+                    {
+                        using var stream = new MemoryStream(v.B, v.Off, v.Len, false);
+                        using var im = Image.FromStream(stream, false, false);
+                        _ = im.Width;
+                    }
                     catch (Exception ex) { msg = "TexID " + dic.Keys[i] + " 无法解码: " + ex.Message; return false; }
                 }
                 else if (fmt == TexFmt.Hdr)
                 {
                     // HDR 走自己的解码器整张解一遍，能解通才算这一步通过
-                    try { var im = Hdr.Decode(raw); if (im.W <= 0 || im.H <= 0) { msg = "TexID " + dic.Keys[i] + " HDR 尺寸异常"; return false; } }
+                    try { var im = Hdr.Decode(v.Bytes()); if (im.W <= 0 || im.H <= 0) { msg = "TexID " + dic.Keys[i] + " HDR 尺寸异常"; return false; } }
                     catch (Exception ex) { msg = "TexID " + dic.Keys[i] + " HDR 解码失败: " + ex.Message; return false; }
                     nHdr++;
                 }
                 else nOther++;                       // EXR/其它：不认识的格式只做存在性检查，不动它
                 n++;
             }
-            msg = n + " 张贴图可解码";
+            msg = (n - nOther) + " 张贴图可解码";
             if (nHdr > 0) msg += "（HDR " + nHdr + " 张按 RGBE 整张解码校验）";
             if (nOther > 0) msg += "；另有 " + nOther + " 张为不认识的格式（未改动）";
             return true;
