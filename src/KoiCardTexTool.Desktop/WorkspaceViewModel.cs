@@ -1,0 +1,350 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Input;
+
+namespace KoiCardTexTool.Desktop;
+
+internal abstract class ObservableModel : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+    protected void Notify([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    protected bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        Notify(name);
+        return true;
+    }
+
+    protected static string FormatBytes(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        double size = bytes;
+        int index = 0;
+        while (size >= 1024 && index < units.Length - 1)
+        {
+            size /= 1024;
+            index++;
+        }
+        return $"{size:0.##} {units[index]}";
+    }
+}
+
+internal sealed class CardItem(string path, long bytes) : ObservableModel
+{
+    public string Path { get; } = path;
+    public string Name => System.IO.Path.GetFileName(Path);
+    internal long Bytes { get; } = bytes;
+    public string Size => FormatBytes(Bytes);
+    public string State { get; private set; } = "待处理";
+    public string Output { get; private set; } = "";
+    public string After { get; private set; } = "—";
+    public string Saved { get; private set; } = "—";
+    public string Message { get; private set; } = "";
+    public IReadOnlyList<DetailRow> Rows { get; private set; } = [];
+
+    internal void Update(string state, string message = "")
+    {
+        State = state;
+        Message = message;
+        Notify(nameof(State));
+        Notify(nameof(Message));
+    }
+
+    internal void Result(RunResult? result)
+    {
+        Output = result?.Output ?? "";
+        After = result == null ? "—" : FormatBytes(result.Bytes);
+        Saved = result == null || Bytes == 0 ? "—" : $"{1 - (double)result.Bytes / Bytes:0.#%}";
+        Rows = result?.Rows ?? [];
+        Notify(nameof(Output));
+        Notify(nameof(After));
+        Notify(nameof(Saved));
+        Notify(nameof(Rows));
+    }
+}
+
+internal sealed class WorkspaceViewModel : ObservableModel
+{
+    private sealed class Command(Action run, Func<bool> enabled) : ICommand
+    {
+        public bool CanExecute(object? parameter) => enabled();
+        public void Execute(object? parameter)
+        {
+            if (enabled()) run();
+        }
+        public event EventHandler? CanExecuteChanged
+        {
+            add => CommandManager.RequerySuggested += value;
+            remove => CommandManager.RequerySuggested -= value;
+        }
+    }
+
+    private const string OutputFolder = "KoiTexture-Output";
+    private CancellationTokenSource? active;
+    private CardItem? selected;
+    private int mode = 2, edge = 512, quality = 90;
+    private bool own, recursive = true;
+    private string outputDirectory = "", status = "拖入卡片或文件夹开始";
+    private double progress;
+    private int revision;
+    private long[]? estimates;
+
+    public ObservableCollection<CardItem> Cards { get; } = new();
+    public CardItem? Selected
+    {
+        get => selected;
+        set
+        {
+            if (selected == value) return;
+            if (selected != null) selected.PropertyChanged -= CurrentChanged;
+            Set(ref selected, value);
+            if (selected != null) selected.PropertyChanged += CurrentChanged;
+            Notify(nameof(HasSelection));
+            Notify(nameof(HasResult));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public bool HasSelection => Selected != null;
+    public bool HasResult => Selected is { Output.Length: > 0 };
+    private void CurrentChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CardItem.Output)) Notify(nameof(HasResult));
+    }
+
+    private void Option<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (Set(ref field, value, name)) ResetPreview();
+    }
+    public int[] Edges { get; } = [256, 512, 1024, 2048, 4096, 8192];
+    public int Mode { get => mode; set { if (Set(ref mode, value)) Notify(nameof(ModeHint)); } }
+    public string ModeHint => Mode switch
+    {
+        1 => "优先减小体积，按贴图内容自动调整尺寸。",
+        2 => "综合体积和编码误差，优先保护蕾丝、网格与细线。",
+        3 => "偏重细节保留，允许使用更大的贴图。",
+        _ => "关闭自适应，按基准长边限制尺寸。"
+    };
+    public int Edge { get => edge; set => Option(ref edge, value); }
+    public int Quality { get => quality; set => Option(ref quality, value); }
+    public bool Own { get => own; set => Option(ref own, value); }
+    public bool Recursive { get => recursive; set => Set(ref recursive, value); }
+    public string OutputDirectory { get => outputDirectory; set { if (Set(ref outputDirectory, value ?? "")) Notify(nameof(OutputHint)); } }
+    public string OutputHint => string.IsNullOrWhiteSpace(OutputDirectory)
+        ? "原卡旁的 KoiTexture-Output" : OutputDirectory;
+    public string Status { get => status; private set => Set(ref status, value); }
+    public bool IsBusy => active != null;
+    public double Progress { get => progress; private set => Set(ref progress, value); }
+    public string TotalText => $"{Cards.Count} 张 · {FormatBytes(Cards.Sum(c => c.Bytes))}";
+    public string PreviewLabel => estimates == null ? "试算后显示预计体积" : estimatedCount == Cards.Count ? "预计总量" : $"仅成功的 {estimatedCount} 张";
+    private int estimatedCount;
+    public string PreviewCompact => Estimate(0);
+    public string PreviewBalanced => Estimate(1);
+    public string PreviewQuality => Estimate(2);
+    private string Estimate(int i) => estimates == null ? "—" : FormatBytes(estimates[i]);
+
+    private void ShowPreview(long[]? totals)
+    {
+        estimates = totals;
+        Notify(nameof(PreviewLabel));
+        Notify(nameof(PreviewCompact));
+        Notify(nameof(PreviewBalanced));
+        Notify(nameof(PreviewQuality));
+    }
+
+    private void ResetPreview()
+    {
+        revision++;
+        ShowPreview(null);
+    }
+
+    public ICommand PreviewCommand { get; }
+    public ICommand CompressCommand { get; }
+    public ICommand CheckCommand { get; }
+    public ICommand ClearCommand { get; }
+    public ICommand RemoveCommand { get; }
+    public ICommand CancelCommand { get; }
+
+    public WorkspaceViewModel()
+    {
+        bool Ready() => !IsBusy && Cards.Count > 0;
+        ICommand Batch(string action) => new Command(() => _ = RunAsync(t => ProcessAsync(action, t)), Ready);
+        PreviewCommand = Batch("试算");
+        CompressCommand = Batch("压缩");
+        CheckCommand = Batch("检查");
+        CancelCommand = new Command(() =>
+        {
+            Status = "正在取消，请等待当前操作结束…";
+            active!.Cancel();
+            CommandManager.InvalidateRequerySuggested();
+        }, () => active is { IsCancellationRequested: false });
+        ClearCommand = new Command(() =>
+        {
+            Selected = null;
+            Cards.Clear();
+            QueueChanged("已清空队列");
+        }, Ready);
+        RemoveCommand = new Command(() =>
+        {
+            int index = Cards.IndexOf(Selected!);
+            Cards.RemoveAt(index);
+            Selected = Cards.Count == 0 ? null : Cards[Math.Min(index, Cards.Count - 1)];
+            QueueChanged("已移除选中项");
+        }, () => Ready() && Selected != null && Cards.Contains(Selected));
+    }
+
+    private void QueueChanged(string message)
+    {
+        ResetPreview();
+        Notify(nameof(TotalText));
+        Progress = 0;
+        Status = message;
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> work)
+    {
+        if (IsBusy) return;
+        using var source = new CancellationTokenSource();
+        active = source;
+        Notify(nameof(IsBusy));
+        CommandManager.InvalidateRequerySuggested();
+        Progress = 0;
+        try
+        {
+            await work(source.Token);
+            Progress = 100;
+        }
+        catch (OperationCanceledException) { Status = "已取消，已完成的结果已保留"; }
+        catch (Exception ex) { Status = $"操作失败 · {ex.Message}"; }
+        finally
+        {
+            active = null;
+            Notify(nameof(IsBusy));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    public Task ImportAsync(IEnumerable<string> paths) => RunAsync(async token =>
+    {
+        Status = "正在查找卡片…";
+        bool recurse = Recursive;
+        string output = OutputDirectory.Trim();
+        var inputs = paths.ToArray();
+        var known = Cards.Select(c => c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int failed = 0;
+        string error = "";
+        var found = await Task.Run(() =>
+        {
+            var items = new List<CardItem>();
+            var explicitFiles = inputs.Where(File.Exists).Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string? excluded = output.Length == 0 ? null : Path.GetFullPath(output);
+            if (excluded != null && !Path.EndsInDirectorySeparator(excluded)) excluded += Path.DirectorySeparatorChar;
+            foreach (var file in EngineService.Discover(inputs, recurse, token))
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    var info = new FileInfo(file);
+                    string full = info.FullName;
+                    if (!explicitFiles.Contains(full) && (info.DirectoryName!.Split(Path.DirectorySeparatorChar)
+                        .Contains(OutputFolder, StringComparer.OrdinalIgnoreCase)
+                        || (excluded != null && full.StartsWith(excluded, StringComparison.OrdinalIgnoreCase)))) continue;
+                    if (!known.Add(full)) continue;
+                    items.Add(new CardItem(full, info.Length));
+                }
+                catch (Exception ex) { failed++; error = ex.Message; }
+            }
+            return items;
+        }, token);
+        token.ThrowIfCancellationRequested();
+        if (found.Count > 0)
+        {
+            QueueChanged("正在添加卡片…");
+            for (int i = 0; i < found.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                Cards.Add(found[i]);
+                Selected ??= found[i];
+                if ((i + 1) % 100 == 0)
+                {
+                    Notify(nameof(TotalText));
+                    Progress = 100d * (i + 1) / found.Count;
+                    await Task.Yield();
+                }
+            }
+            Notify(nameof(TotalText));
+        }
+        Status = failed > 0 ? $"新增 {found.Count} 张，读取失败 {failed} 张 · {error}"
+            : found.Count == 0 ? "未找到新的卡片，已跳过重复项和输出目录" : $"新增 {found.Count} 张卡片";
+    });
+
+    private async Task ProcessAsync(string action, CancellationToken token)
+    {
+        int m = Mode, e = Edge, q = Quality;
+        bool o = Own;
+        string output = OutputDirectory.Trim();
+        if (action == "试算") ResetPreview();
+        int version = revision, failed = 0;
+        long[] totals = new long[3];
+        for (int i = 0; i < Cards.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var card = Cards[i];
+            Status = $"{action}中 {i + 1}/{Cards.Count} · {card.Name}";
+            card.Update(action + "中");
+            try
+            {
+                string path = card.Path;
+                if (action == "试算")
+                {
+                    var sizes = await Task.Run(() => EngineService.Preview(path, e, q, o, token), token);
+                    for (int k = 0; k < 3; k++) totals[k] += sizes[k];
+                    card.Update("已试算");
+                }
+                else if (action == "检查")
+                {
+                    string message = await Task.Run(() => EngineService.Check(path, token), token);
+                    card.Update("已检查", message);
+                }
+                else
+                {
+                    card.Result(null);
+                    string folder = output.Length > 0 ? output : Path.Combine(Path.GetDirectoryName(path)!, OutputFolder);
+                    var result = await Task.Run(() =>
+                        EngineService.Compress(path, folder, m, e, q, o, token), token);
+                    card.Result(result);
+                    card.Update("已压缩", result.Output);
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                card.Update("已取消");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                card.Update(action + "失败", ex.Message);
+            }
+            Progress = 100d * (i + 1) / Cards.Count;
+        }
+        if (action == "试算" && failed < Cards.Count && version == revision)
+        {
+            estimatedCount = Cards.Count - failed;
+            ShowPreview(totals);
+        }
+        Status = $"{action}完成 · 成功 {Cards.Count - failed} 张，失败 {failed} 张";
+        if (action == "试算" && version != revision) Status += "，请重新试算以查看总量";
+    }
+}

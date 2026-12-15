@@ -1,0 +1,84 @@
+<Window x:Class="KoiCardTexTool.Desktop.CompareWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="贴图对照" Width="1040" Height="740" MinWidth="800" MinHeight="480"
+ WindowStartupLocation="CenterOwner" Background="#FAF9F5" Foreground="#103E3B"
+ FontFamily="Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#E1F0EA"/>
+   <Setter Property="Foreground" Value="#103E3B"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Padding" Value="12,6"/>
+   <Setter Property="Margin" Value="3,0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="24,18">
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+   <TextBlock Text="贴图对照" FontWeight="SemiBold" FontSize="23"/>
+   <TextBlock Text="{Binding Summary}" Margin="18,0" VerticalAlignment="Center" Foreground="#14796B"/>
+   <TextBlock Text="拖动分割线对照   ·   滚轮同步缩放" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+  </DockPanel>
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+   <TextBlock Text="TexID" VerticalAlignment="Center" Margin="0,0,10,0"/>
+   <ComboBox Width="142" ItemsSource="{Binding Ids}" SelectedIndex="{Binding Selected}" VerticalContentAlignment="Center" ScrollViewer.CanContentScroll="True"/>
+   <ComboBox Width="142" Margin="14,0" SelectedIndex="{Binding Mode}" VerticalContentAlignment="Center">
+    <ComboBoxItem Content="原色对照"/>
+    <ComboBoxItem Content="透明通道"/>
+    <ComboBoxItem Content="差异图 ×4"/>
+   </ComboBox>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <Button Content="−" Click="Smaller"/>
+    <TextBlock x:Name="ScaleLabel" Width="68" TextAlignment="Center" VerticalAlignment="Center"/>
+    <Button Content="＋" Click="Larger"/>
+    <Button Content="100%" Click="Actual"/>
+    <Button Content="适应窗口" Click="Fit"/>
+   </StackPanel>
+  </DockPanel>
+  <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Margin="0,14,0,0" TextWrapping="Wrap"/>
+  <Grid>
+   <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+      PreviewMouseWheel="Wheel" SizeChanged="ViewportChanged" ScrollChanged="Scrolled">
+    <Grid x:Name="Sheet" HorizontalAlignment="Center" VerticalAlignment="Center">
+     <Grid.Background>
+      <DrawingBrush TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,24,24">
+       <DrawingBrush.Drawing>
+        <DrawingGroup>
+         <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 H24 V24 H0 Z"/>
+         <GeometryDrawing Brush="#DEE7E3" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z"/>
+        </DrawingGroup>
+       </DrawingBrush.Drawing>
+      </DrawingBrush>
+     </Grid.Background>
+     <Image Source="{Binding Right}" Stretch="Fill"/>
+     <!-- Keep the compressed image from showing through translucent original pixels. -->
+     <Grid x:Name="Original" Background="{Binding Background, ElementName=Sheet}">
+      <Grid.Clip><RectangleGeometry x:Name="MaskArea"/></Grid.Clip>
+      <Image Source="{Binding Left}" Stretch="Fill"/>
+     </Grid>
+    </Grid>
+   </ScrollViewer>
+   <Grid x:Name="Overlay" Margin="0,0,18,18" Visibility="Collapsed" ClipToBounds="True">
+    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Background="#103E3B" CornerRadius="5" Padding="12,5" Margin="10">
+     <TextBlock Text="压缩前" Foreground="White"/>
+    </Border>
+    <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#14796B" CornerRadius="5" Padding="12,5" Margin="10">
+     <TextBlock Text="压缩后" Foreground="White"/>
+    </Border>
+    <Thumb x:Name="Divider" Width="28" HorizontalAlignment="Left" Cursor="SizeWE" DragDelta="Drag">
+     <Thumb.Template>
+      <ControlTemplate TargetType="Thumb">
+       <Grid Background="Transparent">
+        <Border Background="#14796B" Width="4" BorderBrush="White" BorderThickness="1,0"/>
+        <Border Background="#14796B" CornerRadius="14" Height="38">
+         <TextBlock Text="↔" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+       </Grid>
+      </ControlTemplate>
+     </Thumb.Template>
+    </Thumb>
+   </Grid>
+  </Grid>
+ </DockPanel>
+</Window>

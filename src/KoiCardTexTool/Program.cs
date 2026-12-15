@@ -91,7 +91,7 @@ namespace KoiCardTexTool
         }
 
         [STAThread]
-        static int Main(string[] args)
+        internal static int Main(string[] args)
         {
             if (args.Length > 0 && IsCommand(args[0]))
             {
@@ -173,7 +173,7 @@ namespace KoiCardTexTool
             catch { }
         }
 
-        static bool IsCommand(string s)
+        internal static bool IsCommand(string s)
         {
             string c = (s ?? "").ToLowerInvariant();
             return c == "scan" || c == "compress" || c == "batch" || c == "info" || c == "uitest" || c == "help" || c == "-h" || c == "--help" || c == "dlgtest" || c == "mboxtest" || c == "hdrtest" || c == "parts" || c == "preset" || c == "chara" || c == "pngtest" || c == "pngre" || c == "jpegopt" || c == "blk" || c == "extract" || c == "delete" || c == "check" || c == "repair-length";

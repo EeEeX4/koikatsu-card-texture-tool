@@ -372,11 +372,15 @@ namespace KoiCardTexTool
             TabStop = false;
         }
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int Minimum { get { return _min; } set { _min = value; if (_val < _min) Value = _min; Invalidate(); } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int Maximum { get { return _max; } set { _max = value; if (_val > _max) Value = _max; Invalidate(); } }
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int TickFrequency { get; set; }                 // 兼容 TrackBar 的写法，绘制时忽略
         public event EventHandler ValueChanged;
 
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public int Value
         {
             get { return _val; }
