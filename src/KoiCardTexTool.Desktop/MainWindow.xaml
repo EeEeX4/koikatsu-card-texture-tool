@@ -1,11 +1,12 @@
 <Window x:Class="KoiCardTexTool.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:local="clr-namespace:KoiCardTexTool.Desktop"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="KoiCardTexTool  ·  贴图压缩工具 2.0 预览版 6"
+        xmlns:tr="clr-namespace:KoiCardTexTool.Desktop"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{tr:Loc AppTitle}"
         Width="1180" Height="804" MinWidth="950" MinHeight="630"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
-        FontFamily="Microsoft YaHei UI" FontSize="14" Foreground="{DynamicResource TextBrush}" Background="{DynamicResource CanvasBrush}"
+        FontFamily="{tr:Loc UiFont}" FontSize="14" Foreground="{DynamicResource TextBrush}" Background="{DynamicResource CanvasBrush}"
         AllowDrop="True" PreviewDragOver="DragFiles" PreviewDrop="DropFiles" Closing="BeforeClose">
     <Window.Resources>
         <ResourceDictionary Source="Palette.xaml"/>
@@ -14,10 +15,17 @@
         <Border DockPanel.Dock="Top" Background="#103E3B" Padding="26,14">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button x:Name="BackHome" Content="←  返回压缩" Click="Home" Background="#B5F6E4" Foreground="#103E3B" Margin="0,0,16,0"
+                    <Button x:Name="BackHome" Content="{tr:Loc Back}" Click="Home" Background="#B5F6E4" Foreground="#103E3B" Margin="0,0,16,0"
                             Visibility="Collapsed"/>
-                    <Button Content="工具箱" Click="Tools" Style="{StaticResource Nav}"/>
-                    <Button Content="使用帮助" Click="Help" Style="{StaticResource Nav}"/>
+                    <Button Content="{tr:Loc Tools}" Click="Tools" Style="{StaticResource Nav}"/>
+                    <Button Content="{tr:Loc Help}" Click="Help" Style="{StaticResource Nav}"/>
+                    <ComboBox x:Name="LanguagePicker" Width="112" Margin="8,0,0,0" VerticalAlignment="Center" Padding="8,6"
+                              SelectionChanged="SwitchLanguage" ToolTip="Language">
+                        <ComboBoxItem Content="简体中文"/>
+                        <ComboBoxItem Content="English"/>
+                        <ComboBoxItem Content="日本語"/>
+                        <ComboBoxItem Content="한국어"/>
+                    </ComboBox>
                     <Button x:Name="ThemeSwitch" Click="SwitchTheme" Style="{StaticResource Nav}" Background="#24544F"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal">
@@ -26,7 +34,7 @@
                     <TextBlock Margin="14,0,12,0" Text="KoiCardTexTool" FontFamily="Segoe UI" FontSize="22"
                                FontWeight="SemiBold" VerticalAlignment="Center" Foreground="White"/>
                     <Border Background="#2A5753" CornerRadius="5" Padding="8,4" VerticalAlignment="Center">
-                        <TextBlock Text="2.0  PREVIEW 6" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="#B5F6E4"/>
+                        <TextBlock Text="2.0  PREVIEW 7" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="#B5F6E4"/>
                     </Border>
                 </StackPanel>
             </DockPanel>
@@ -35,17 +43,20 @@
                 Padding="26,9" Visibility="{Binding ShowStatus, Converter={StaticResource VisibleWhenTrue}}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding IsBusy, Converter={StaticResource VisibleWhenTrue}}">
-                    <ProgressBar Width="155" Height="6" Foreground="{DynamicResource Accent}" Value="{Binding Progress, Mode=OneWay}" Margin="20,0"/>
-                    <Button Content="取消" Command="{Binding CancelCommand}" Padding="14,4"/>
+                    <TextBlock Text="{Binding Stage}" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Margin="12,0,0,0"/>
+                    <TextBlock Text="{Binding Elapsed}" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                    <ProgressBar Width="118" Height="6" Foreground="{DynamicResource Accent}" Value="{Binding Progress, Mode=OneWay}" Margin="20,0"/>
+                    <TextBlock Text="{Binding Percent}" MinWidth="44" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <Button Content="{tr:Loc Cancel}" Command="{Binding CancelCommand}" Padding="14,4"/>
                 </StackPanel>
-                <TextBlock VerticalAlignment="Center" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"/>
+                <TextBlock VerticalAlignment="Center" Text="{tr:Display Status}" TextTrimming="CharacterEllipsis" ToolTip="{tr:Display Status}"/>
             </DockPanel>
         </Border>
         <Border DockPanel.Dock="Top" Margin="24,12,24,0" Background="{DynamicResource TintBrush}" Padding="18,8" CornerRadius="8"
                 Visibility="{Binding HasPending, Converter={StaticResource VisibleWhenTrue}}">
             <DockPanel Style="{StaticResource Unlocked}">
-                <Button Content="忽略" Click="DiscardPending" DockPanel.Dock="Right" Style="{StaticResource Link}"/>
-                <Button Content="恢复队列" Click="Recover" DockPanel.Dock="Right" Style="{StaticResource Primary}" Padding="12,5"/>
+                <Button Content="{tr:Loc Dismiss}" Click="DiscardPending" DockPanel.Dock="Right" Style="{StaticResource Link}"/>
+                <Button Content="{tr:Loc Restore}" Click="Recover" DockPanel.Dock="Right" Style="{StaticResource Primary}" Padding="12,5"/>
                 <TextBlock Text="{Binding PendingLabel}" Foreground="{DynamicResource OnTintBrush}" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
@@ -58,7 +69,7 @@
                     </Grid>
                 </ControlTemplate>
             </TabControl.Template>
-            <TabItem x:Name="QueuePage" Header="卡片压缩">
+            <TabItem x:Name="QueuePage" Header="{tr:Loc Compression}">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition/>
@@ -68,7 +79,7 @@
                         <Grid>
                             <DockPanel Visibility="{Binding Empty, Converter={StaticResource VisibleWhenTrue}}">
                                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,20">
-                                    <TextBlock Text="添加卡片" Style="{StaticResource Heading}"/>
+                                    <TextBlock Text="{tr:Loc Add}" Style="{StaticResource Heading}"/>
                                 </DockPanel>
                                 <Border Background="{DynamicResource SubtleBrush}" CornerRadius="10">
                                     <Grid>
@@ -93,62 +104,102 @@
                                                     <Path Data="M115 86 V102 M107 94 H123" Stroke="White" StrokeThickness="3"/>
                                                 </Canvas>
                                             </Viewbox>
-                                            <TextBlock Text="把卡片拖到这里" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                            <TextBlock Text="支持 PNG 角色卡、服装卡，也可以拖入整个文件夹" Style="{StaticResource Hint}" Margin="0,9,0,24" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{tr:Loc Drop}" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{tr:Loc DropHint}" Style="{StaticResource Hint}" Margin="0,9,0,24" HorizontalAlignment="Center"/>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <Button Content="＋  添加卡片" Click="AddFiles" Style="{StaticResource Primary}" Padding="20,11"/>
-                                                <Button Content="添加文件夹" Click="AddFolder" Margin="12,0,0,0" Padding="20,11"/>
+                                                <Button Content="{tr:Loc AddFile}" Click="AddFiles" Style="{StaticResource Primary}" Padding="20,11"/>
+                                                <Button Content="{tr:Loc AddFolder}" Click="AddFolder" Margin="12,0,0,0" Padding="20,11"/>
                                             </StackPanel>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
                             </DockPanel>
                             <DockPanel Visibility="{Binding HasCards, Converter={StaticResource VisibleWhenTrue}}">
-                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Style="{StaticResource Unlocked}">
-                                        <Button Content="＋ 添加卡片" Click="AddFiles" Padding="10,6"/>
-                                        <Button Content="添加文件夹" Click="AddFolder" Margin="8,0,0,0" Padding="10,6"/>
-                                        <Button Content="清空" Command="{Binding ClearCommand}" Style="{StaticResource Link}"/>
+                                        <Button Content="{tr:Loc AddMore}" Click="AddFiles" Padding="10,6"/>
+                                        <Button Content="{tr:Loc AddFolder}" Click="AddFolder" Margin="8,0,0,0" Padding="10,6"/>
+                                        <Button Content="{tr:Loc Clear}" Command="{Binding ClearCommand}" Style="{StaticResource Link}"/>
                                     </StackPanel>
-                                    <TextBlock Text="{Binding TotalText}" Style="{StaticResource Heading}"/>
+                                    <TextBlock Text="{Binding TotalText}" ToolTip="{Binding TotalText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="15"/>
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                    <Button DockPanel.Dock="Right" Content="{tr:Loc Gallery}" Click="ToggleGallery" Padding="10,6" Margin="8,0,0,0" Visibility="{Binding ListMode, Converter={StaticResource VisibleWhenTrue}}"/>
+                                    <Button DockPanel.Dock="Right" Content="{tr:Loc List}" Click="ToggleGallery" Padding="10,6" Margin="8,0,0,0" Visibility="{Binding Gallery, Converter={StaticResource VisibleWhenTrue}}"/>
+                                    <ComboBox DockPanel.Dock="Right" Width="119" Padding="7,5" SelectedIndex="{Binding Filter}" Margin="8,0,0,0">
+                                        <ComboBoxItem Content="{tr:Loc AllCards}"/>
+                                        <ComboBoxItem Content="{tr:Loc Character}"/>
+                                        <ComboBoxItem Content="{tr:Loc Outfit}"/>
+                                        <ComboBoxItem Content="{tr:Loc Issues}"/>
+                                        <ComboBoxItem Content="{tr:Loc Saved}"/>
+                                        <ComboBoxItem Content="{tr:Loc Pending}"/>
+                                    </ComboBox>
+                                    <Grid>
+                                        <TextBox x:Name="QueueSearch" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" Padding="10,0,28,0"/>
+                                        <TextBlock Text="{tr:Loc Search}" IsHitTestVisible="False" Foreground="{DynamicResource Muted}" Margin="11,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers><DataTrigger Binding="{Binding Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Button Content="×" Click="ClearSearch" HorizontalAlignment="Right" Style="{StaticResource Link}" ToolTip="{tr:Loc ClearSearch}"/>
+                                    </Grid>
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Style="{StaticResource Unlocked}">
+                                    <CheckBox VerticalAlignment="Center" Content="{tr:Loc All}" IsChecked="{Binding AllMarked, Mode=OneWay}" Click="ToggleAll" Margin="5,0,8,0"/>
+                                    <Button Content="{tr:Loc OnlyResults}" Click="OnlyMatches" IsEnabled="{Binding HasMatches}" Style="{StaticResource Link}"/>
+                                    <TextBlock Text="{Binding ScopeHint}" ToolTip="{Binding ScopeHint}" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                                 </DockPanel>
                                 <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
-                                    <Button Content="另存修复副本…" Click="Repair" HorizontalAlignment="Left" Margin="0,0,0,8"
+                                    <Button Content="{tr:Loc RepairCopy}" Click="Repair" HorizontalAlignment="Left" Margin="0,0,0,8"
                                             Visibility="{Binding Selected.CanRepair, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"/>
-                                    <TextBox Text="{Binding Selected.Message, Mode=OneWay, FallbackValue=''}" IsReadOnly="True" TextWrapping="Wrap"
+                                    <TextBox Text="{tr:Display Selected.Message}" IsReadOnly="True" TextWrapping="Wrap"
                                              Visibility="{Binding Selected.HasMessage, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"
                                              MaxHeight="85" VerticalScrollBarVisibility="Auto" Padding="9,7" Margin="0,0,0,10" Background="{DynamicResource SubtleBrush}"/>
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="移除选中" Command="{Binding RemoveCommand}" Padding="10,6"/>
-                                        <Button DockPanel.Dock="Right" Content="贴图管理" Click="Manage" IsEnabled="{Binding HasSelection}" Margin="0,0,8,0" Padding="10,6"/>
-                                        <Button DockPanel.Dock="Right" Content="查看明细" Click="Details" Visibility="{Binding HasResult, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,8,0" Padding="10,6"/>
+                                        <Button DockPanel.Dock="Right" Content="{tr:Loc Remove}" Command="{Binding RemoveCommand}" Padding="10,6"/>
+                                        <Button DockPanel.Dock="Right" Content="{tr:Loc Manage}" Click="Manage" IsEnabled="{Binding HasSelection}" Margin="0,0,8,0" Padding="10,6"/>
+                                        <Button DockPanel.Dock="Right" Content="{tr:Loc Details}" Click="Details" Visibility="{Binding HasResult, Converter={StaticResource VisibleWhenTrue}}" Margin="0,0,8,0" Padding="10,6"/>
                                         <TextBlock Text="{Binding Selected.Path}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Selected.Path}" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                     </DockPanel>
                                 </StackPanel>
-                                <DataGrid x:Name="Queue" ItemsSource="{Binding Cards}" SelectedItem="{Binding Selected}" MouseDoubleClick="RowDetails" RowHeight="84"
+                                <Grid>
+                                <DataGrid x:Name="Queue" ItemsSource="{Binding Matches}" SelectedItem="{Binding Selected, Mode=OneWay}" SelectionChanged="FocusCard" MouseDoubleClick="RowDetails" RowHeight="78"
+                                          Visibility="{Binding ListMode, Converter={StaticResource VisibleWhenTrue}}"
                                           EnableRowVirtualization="True" CanUserResizeRows="False">
                                     <DataGrid.Columns>
-                                        <DataGridTemplateColumn Header="卡片" Width="*" MinWidth="162">
+                                        <DataGridTemplateColumn Width="38">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox IsChecked="{Binding Marked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding Name}"
+                                                              IsEnabled="{Binding DataContext.Editable, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="{tr:Loc Card}" Width="*" MinWidth="132">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <DockPanel ToolTip="{Binding Path}">
                                                         <Border Width="49" Height="64" Background="{DynamicResource SubtleBrush}" CornerRadius="4" Margin="0,0,13,0">
-                                                            <Image Source="{Binding Cover}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                            <Image Source="{Binding Cover}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                                                                   MouseLeftButtonUp="OpenCover" Cursor="Hand" ToolTip="{tr:Loc ViewCover}"/>
                                                         </Border>
                                                         <StackPanel VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="14"/>
-                                                            <TextBlock Foreground="{DynamicResource Muted}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"><Run Text="{Binding Kind, Mode=OneWay}"/><Run Text="{Binding RuleLabel, Mode=OneWay}"/></TextBlock>
+                                                            <TextBlock Foreground="{DynamicResource Muted}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"><Run Text="{tr:Display Kind}"/><Run Text="{tr:Display RuleLabel}"/></TextBlock>
                                                         </StackPanel>
                                                     </DockPanel>
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="原体积" Width="86" Binding="{Binding Size}"/>
-                                        <DataGridTextColumn Header="压缩后" Width="86" Binding="{Binding After}"/>
-                                        <DataGridTemplateColumn Header="状态" Width="88">
+                                        <DataGridTextColumn Header="{tr:Loc OriginalSize}" Width="86" Binding="{Binding Size}"/>
+                                        <DataGridTextColumn Header="{tr:Loc After}" Width="86" Binding="{Binding After}"/>
+                                        <DataGridTemplateColumn Header="{tr:Loc Status}" Width="88">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
-                                                    <TextBlock Text="{Binding State}" ToolTip="{Binding Message}">
+                                                    <TextBlock Text="{tr:Display State}" ToolTip="{tr:Display Message}">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
@@ -165,6 +216,47 @@
                                         </DataGridTemplateColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
+                                <DockPanel Visibility="{Binding Gallery, Converter={StaticResource VisibleWhenTrue}}">
+                                    <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0" Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <Button Content="‹" Padding="14,3" Click="PrevTiles" IsEnabled="{Binding PreviousPage}"/>
+                                        <TextBlock Text="{Binding PageNumber}" Margin="15,0" VerticalAlignment="Center"/>
+                                        <Button Content="›" Padding="14,3" Click="NextTiles" IsEnabled="{Binding NextPage}"/>
+                                    </StackPanel>
+                                    <ListBox x:Name="GalleryView" ItemsSource="{Binding Tiles}" SelectedItem="{Binding Selected, Mode=OneWay}" SelectionChanged="FocusCard"
+                                             BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="3" Rows="2"/></ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                <Setter Property="Margin" Value="3"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel ToolTip="{Binding Path}" Margin="0,3">
+                                                    <StackPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13"/>
+                                                        <DockPanel Margin="0,3,0,0">
+                                                            <TextBlock Text="{Binding Size}" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="12"/>
+                                                            <TextBlock Text="{tr:Display State}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                                                        </DockPanel>
+                                                    </StackPanel>
+                                                    <Grid>
+                                                        <Image Source="{Binding Cover}" Stretch="Uniform" Cursor="Hand" RenderOptions.BitmapScalingMode="HighQuality"
+                                                               MouseLeftButtonUp="OpenCover" ToolTip="{tr:Loc ViewCover}" MaxHeight="236"/>
+                                                        <Border HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="4" Background="{DynamicResource PanelBrush}" Padding="5">
+                                                            <CheckBox IsChecked="{Binding Marked, Mode=TwoWay}" IsEnabled="{Binding DataContext.Editable, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                        </Border>
+                                                    </Grid>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                                <TextBlock Text="{tr:Loc NoResults}" Visibility="{Binding NoMatches, Converter={StaticResource VisibleWhenTrue}}" Style="{StaticResource Hint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Grid>
                             </DockPanel>
                         </Grid>
                     </Border>
@@ -173,26 +265,26 @@
                             <StackPanel DockPanel.Dock="Bottom" Margin="0,15,0,0">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
                                     <Path Stroke="{DynamicResource Accent}" StrokeThickness="1.5" Data="M8 1 L15 4 V9 Q15 14 8 17 Q1 14 1 9 V4 Z M5 8 L7 10 11 6" Margin="0,0,8,0"/>
-                                    <TextBlock Text="保留原文件，自动检查新卡" Style="{StaticResource Hint}"/>
+                                    <TextBlock Text="{tr:Loc Safe}" Style="{StaticResource Hint}"/>
                                 </StackPanel>
-                                <Button Content="{Binding StartLabel}" Style="{StaticResource Primary}" FontSize="17" Padding="8,13" Command="{Binding CompressCommand}"/>
+                                <Button Content="{tr:Display StartLabel}" Style="{StaticResource Primary}" FontSize="17" Padding="8,13" Command="{Binding CompressCommand}"/>
                             </StackPanel>
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <StackPanel Style="{StaticResource Unlocked}">
                                     <DockPanel Margin="0,0,0,10">
-                                        <Button DockPanel.Dock="Right" Content="预估三档体积" Style="{StaticResource Link}" Command="{Binding PreviewCommand}"
-                                                Visibility="{Binding HasCards, Converter={StaticResource VisibleWhenTrue}}" ToolTip="可选。试算会花一些时间，不会生成文件。"/>
-                                        <TextBlock Text="压缩方式" Style="{StaticResource Heading}"/>
+                                        <Button DockPanel.Dock="Right" Content="{tr:Loc Estimate}" Style="{StaticResource Link}" Command="{Binding PreviewCommand}"
+                                                Visibility="{Binding HasCards, Converter={StaticResource VisibleWhenTrue}}" ToolTip="{tr:Loc EstimateTip}"/>
+                                        <TextBlock Text="{tr:Loc Method}" Style="{StaticResource Heading}"/>
                                     </DockPanel>
-                                    <TextBlock Text="{Binding PreviewLabel}" Style="{StaticResource Hint}" Visibility="{Binding HasPreview, Converter={StaticResource VisibleWhenTrue}}"/>
+                                    <TextBlock Text="{tr:Display PreviewLabel}" Style="{StaticResource Hint}" Visibility="{Binding HasPreview, Converter={StaticResource VisibleWhenTrue}}"/>
                                     <Border Background="{DynamicResource TintBrush}" CornerRadius="8" Padding="12" Margin="0,4"
                                             Visibility="{Binding FixedMode, Converter={StaticResource VisibleWhenTrue}}">
-                                        <TextBlock Text="当前使用固定上限，点击下方任一档即可恢复自动压缩。" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="{tr:Loc FixedHint}" Style="{StaticResource Hint}"/>
                                     </Border>
                                     <ListBox x:Name="Modes" SelectedIndex="{Binding Mode}" Background="Transparent" BorderThickness="0"
                                              ItemContainerStyle="{StaticResource ModeChoice}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                              ScrollViewer.VerticalScrollBarVisibility="Disabled" Padding="0">
-                                        <ListBoxItem Visibility="Collapsed" IsTabStop="False" Content="固定上限"/>
+                                        <ListBoxItem Visibility="Collapsed" IsTabStop="False" Content="{tr:Loc Fixed}"/>
                                         <ListBoxItem>
                                             <DockPanel>
                                                 <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" Visibility="{Binding HasPreview, Converter={StaticResource VisibleWhenTrue}}">
@@ -201,10 +293,10 @@
                                                 </StackPanel>
                                                 <StackPanel>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="紧凑" FontSize="16" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{tr:Loc Compact}" FontSize="16" FontWeight="SemiBold"/>
 
                                                     </StackPanel>
-                                                    <TextBlock Text="尽量减小体积" FontSize="13" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{tr:Loc CompactHint}" FontSize="13" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
                                                 </StackPanel>
                                             </DockPanel>
                                         </ListBoxItem>
@@ -216,10 +308,10 @@
                                                 </StackPanel>
                                                 <StackPanel>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="均衡" FontSize="16" FontWeight="SemiBold"/>
-                                                        <Border CornerRadius="4" Padding="6,1" Margin="9,0,0,0" Background="{DynamicResource Accent}"><TextBlock Text="推荐" Foreground="{DynamicResource OnAccentBrush}" FontSize="11"/></Border>
+                                                        <TextBlock Text="{tr:Loc Balanced}" FontSize="16" FontWeight="SemiBold"/>
+                                                        <Border CornerRadius="4" Padding="6,1" Margin="9,0,0,0" Background="{DynamicResource Accent}"><TextBlock Text="{tr:Loc Recommended}" Foreground="{DynamicResource OnAccentBrush}" FontSize="11"/></Border>
                                                     </StackPanel>
-                                                    <TextBlock Text="兼顾体积与纹理细节" FontSize="13" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{tr:Loc BalancedHint}" FontSize="13" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
                                                 </StackPanel>
                                             </DockPanel>
                                         </ListBoxItem>
@@ -231,25 +323,25 @@
                                                 </StackPanel>
                                                 <StackPanel>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="画质优先" FontSize="16" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{tr:Loc Quality}" FontSize="16" FontWeight="SemiBold"/>
 
                                                     </StackPanel>
-                                                    <TextBlock Text="尽量保留原有细节" FontSize="13" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{tr:Loc QualityHint}" FontSize="13" Foreground="{DynamicResource Muted}" Margin="0,4,0,0"/>
                                                 </StackPanel>
                                             </DockPanel>
                                         </ListBoxItem>
                                     </ListBox>
                                     <DockPanel Margin="0,10,0,14">
-                                        <Button DockPanel.Dock="Right" Content="高级设置  ›" Style="{StaticResource Link}" Click="Settings"/>
-                                        <TextBlock Text="{Binding AdvancedLabel}" VerticalAlignment="Center" Foreground="{DynamicResource Accent}"/>
+                                        <Button DockPanel.Dock="Right" Content="{tr:Loc AdvancedLink}" Style="{StaticResource Link}" Click="Settings"/>
+                                        <TextBlock Text="{tr:Display AdvancedLabel}" VerticalAlignment="Center" Foreground="{DynamicResource Accent}"/>
                                     </DockPanel>
                                     <Border BorderBrush="{DynamicResource OutlineBrush}" BorderThickness="0,1,0,0" Padding="0,15,0,0">
                                         <StackPanel>
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Right" Content="更改" Click="ChooseOutput" Style="{StaticResource Link}"/>
-                                                <TextBlock Text="保存位置" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
+                                                <Button DockPanel.Dock="Right" Content="{tr:Loc Change}" Click="ChooseOutput" Style="{StaticResource Link}"/>
+                                                <TextBlock Text="{tr:Loc SaveTo}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
                                             </DockPanel>
-                                            <TextBlock Text="{Binding OutputHint}" ToolTip="{Binding OutputHint}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,5,0,0"/>
+                                            <TextBlock Text="{tr:Display OutputHint}" ToolTip="{tr:Display OutputHint}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,5,0,0"/>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
@@ -259,16 +351,17 @@
                     <Border Grid.Column="1" Style="{StaticResource Panel}" Padding="22,20" Visibility="{Binding ShowReport, Converter={StaticResource VisibleWhenTrue}}">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Bottom" Margin="0,15,0,0">
-                                <Button Content="{Binding Report.OpenLabel}" Visibility="{Binding Report.HasOutput, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"
-                                        Click="Reveal" Style="{StaticResource Primary}" Padding="6,13" FontSize="16" IsEnabled="{Binding HasResult}"/>
+                                <Button Content="{tr:Display Report.OpenLabel}" Visibility="{Binding Report.HasOutput, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"
+                                        Click="Reveal" Style="{StaticResource Primary}" Padding="6,13" FontSize="16" IsEnabled="{Binding CanReveal}"/>
+                                <Button Content="{Binding RetryLabel}" Command="{Binding RetryCommand}" Margin="0,9,0,0" Visibility="{Binding CanRetry, Converter={StaticResource VisibleWhenTrue}}"/>
                                 <UniformGrid Columns="2" Margin="0,10,0,0">
-                                    <Button Content="返回设置" Click="Resume" Margin="0,0,5,0"/>
-                                    <Button Content="开始下一批" Click="NextBatch" Margin="5,0,0,0" ToolTip="从队列移除本批卡片，已生成的文件不受影响"/>
+                                    <Button Content="{tr:Loc ToSettings}" Click="Resume" Margin="0,0,5,0"/>
+                                    <Button Content="{tr:Loc NextBatch}" Click="NextBatch" Margin="5,0,0,0" ToolTip="{tr:Loc NextTip}"/>
                                 </UniformGrid>
                             </StackPanel>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Report.Title}" FontSize="23" FontWeight="SemiBold" Margin="0,8,0,10"/>
+                                    <TextBlock Text="{tr:Display Report.Title}" FontSize="23" FontWeight="SemiBold" Margin="0,8,0,10"/>
                                     <TextBlock Text="{Binding Report.Counts}" Style="{StaticResource Hint}"/>
                                     <Border Background="{DynamicResource TintBrush}" CornerRadius="10" Padding="20" Margin="0,22,0,0"
                                             Visibility="{Binding Report.HasOutput, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}">
@@ -280,19 +373,19 @@
                                         </StackPanel>
                                     </Border>
                                     <TextBlock Text="{Binding Report.Note}" Style="{StaticResource Hint}" LineHeight="22" Margin="0,16,0,16"/>
-                                    <Button Content="对比所选卡片的画质" Click="CompareSelected" IsEnabled="{Binding HasResult}" Visibility="{Binding Report.HasOutput, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"/>
+                                    <Button Content="{tr:Loc CompareSelected}" Click="CompareSelected" IsEnabled="{Binding HasResult}" Visibility="{Binding Report.HasOutput, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"/>
                                 </StackPanel>
                             </ScrollViewer>
                         </DockPanel>
                     </Border>
                 </Grid>
             </TabItem>
-            <TabItem x:Name="ToolsPage" Header="工具箱">
+            <TabItem x:Name="ToolsPage" Header="{tr:Loc Tools}">
                 <Border Style="{StaticResource Panel}" Padding="22">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel MaxWidth="930" Style="{StaticResource Unlocked}">
-                            <TextBlock Text="工具箱" Style="{StaticResource Heading}" Margin="6,12,0,12"/>
-                            <TextBlock Text="贴图管理和检查使用首页队列。画质对照可以直接选择两个文件。" Style="{StaticResource Hint}" Margin="6,0,0,20"/>
+                            <TextBlock Text="{tr:Loc Tools}" Style="{StaticResource Heading}" Margin="6,12,0,12"/>
+                            <TextBlock Text="{tr:Loc ToolsHint}" Style="{StaticResource Hint}" Margin="6,0,0,20"/>
                             <UniformGrid Columns="3">
                                 <Button Click="Manage" Margin="6" Padding="12,22" >
                                     <StackPanel Width="222" MinHeight="134">
@@ -300,8 +393,8 @@
                                             <Path Data="M3,4 H21 V20 H3 Z M3,16 L9,10 14,15 17,12 21,16 M16,8 A1,1 0 1 1 14,8 A1,1 0 1 1 16,8" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
                                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Border>
-                                        <TextBlock Text="贴图管理" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                                        <TextBlock Text="编辑规则、批量导出贴图，从副本中移除贴图。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
+                                        <TextBlock Text="{tr:Loc Manage}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                        <TextBlock Text="{tr:Loc ManageHint}" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="Details" Margin="6" Padding="12,22" >
@@ -310,8 +403,8 @@
                                             <Path Data="M5,2 H15 L20,7 V22 H5 Z M14,2 V8 H20 M9,12 H16 M9,16 H16" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
                                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Border>
-                                        <TextBlock Text="压缩明细" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                                        <TextBlock Text="查看上次压缩的每张贴图和调整原因。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
+                                        <TextBlock Text="{tr:Loc Report}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                        <TextBlock Text="{tr:Loc ReportHint}" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="CompareFiles" Margin="6" Padding="12,22" >
@@ -320,8 +413,8 @@
                                             <Path Data="M9,4 H3 V20 H9 M15,4 H21 V20 H15 M12,1 V23 M3,16 L7,12 9,14 M15,14 L17,12 21,16" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
                                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Border>
-                                        <TextBlock Text="画质对照" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                                        <TextBlock Text="手动选择两张卡，比较颜色、透明度和差异。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
+                                        <TextBlock Text="{tr:Loc Compare}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                        <TextBlock Text="{tr:Loc CompareHint}" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="Profiles" Margin="6" Padding="12,22" >
@@ -330,8 +423,8 @@
                                             <Path Data="M4,3 H20 V19 H16 M7,6 H17 V22 L12,18 7,22 Z M10,11 H14" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
                                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Border>
-                                        <TextBlock Text="压缩预设" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                                        <TextBlock Text="保存当前设置，或为其他卡片复用规则。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
+                                        <TextBlock Text="{tr:Loc Presets}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                        <TextBlock Text="{tr:Loc PresetsHint}" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="CheckAll" Margin="6" Padding="12,22" IsEnabled="{Binding HasCards}">
@@ -340,8 +433,8 @@
                                             <Path Data="M12,2 L21,6 V12 Q21,18 12,22 Q3,18 3,12 V6 Z M8,12 L11,15 16,9" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
                                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Border>
-                                        <TextBlock Text="检查与修复" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                                        <TextBlock Text="检查结构、引用和贴图，可另存长度修复副本。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
+                                        <TextBlock Text="{tr:Loc Inspect}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                        <TextBlock Text="{tr:Loc InspectHint}" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Click="Settings" Margin="6" Padding="12,22">
@@ -350,8 +443,8 @@
                                             <Path Data="M2,5 H6 M10,5 H22 M2,12 H14 M18,12 H22 M2,19 H6 M10,19 H22 M6,3 H10 V7 H6 Z M14,10 H18 V14 H14 Z M6,17 H10 V21 H6 Z" Width="24" Height="24" Stroke="{DynamicResource OnTintBrush}" StrokeThickness="1.7"
                                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Border>
-                                        <TextBlock Text="高级设置" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                                        <TextBlock Text="调整压缩参数、输出位置和工作区偏好。" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
+                                        <TextBlock Text="{tr:Loc Advanced}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                                        <TextBlock Text="{tr:Loc AdvancedHint}" Style="{StaticResource Hint}" LineHeight="22" Margin="0,9,0,0"/>
                                     </StackPanel>
                                 </Button>
                             </UniformGrid>
@@ -359,66 +452,66 @@
                     </ScrollViewer>
                 </Border>
             </TabItem>
-            <TabItem x:Name="SettingsPage" Header="高级设置">
+            <TabItem x:Name="SettingsPage" Header="{tr:Loc Advanced}">
                 <Border Style="{StaticResource Panel}" Padding="32,24">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Bottom" Margin="0,18,0,0">
-                            <Button Content="完成，返回压缩" Click="Home" Style="{StaticResource Primary}" DockPanel.Dock="Right"/>
-                            <TextBlock Text="修改即时生效，适用于整个队列。" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
+                            <Button Content="{tr:Loc Done}" Click="Home" Style="{StaticResource Primary}" DockPanel.Dock="Right"/>
+                            <TextBlock Text="{tr:Loc Immediate}" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
                         </DockPanel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel MaxWidth="710" Style="{StaticResource Unlocked}">
                                 <DockPanel Margin="0,0,0,20">
-                                    <Button Content="压缩预设" Click="Profiles" DockPanel.Dock="Right"/>
-                                    <Button Content="恢复默认参数" Click="Defaults" DockPanel.Dock="Right" Margin="0,0,8,0"/>
-                                    <TextBlock Text="高级设置" Style="{StaticResource Heading}"/>
+                                    <Button Content="{tr:Loc Presets}" Click="Profiles" DockPanel.Dock="Right"/>
+                                    <Button Content="{tr:Loc Defaults}" Click="Defaults" DockPanel.Dock="Right" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{tr:Loc Advanced}" Style="{StaticResource Heading}"/>
                                 </DockPanel>
-                                <CheckBox Content="使用固定上限代替自动选择分辨率" IsChecked="{Binding FixedMode}"/>
+                                <CheckBox Content="{tr:Loc UseFixed}" IsChecked="{Binding FixedMode}"/>
                                 <DockPanel x:Name="FixedPanel" Style="{StaticResource FixedResolution}" Margin="0,12,0,0">
                                     <ComboBox x:Name="EdgeBox" DockPanel.Dock="Right" ItemsSource="{Binding Edges}" SelectedItem="{Binding Edge}" Width="108" Padding="8,5"/>
-                                    <TextBlock Text="固定最大长边  /  px" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{tr:Loc FixedEdge}" VerticalAlignment="Center"/>
                                 </DockPanel>
                                 <StackPanel x:Name="Advanced" Visibility="{Binding IsAdaptive, Converter={StaticResource VisibleWhenTrue}}" Margin="0,12,0,0">
                                     <DockPanel>
                                         <ComboBox x:Name="LimitBox" DockPanel.Dock="Right" Width="108" Padding="8,5" ItemsSource="{Binding Edges}" SelectedItem="{Binding Limit}" IsEnabled="{Binding LimitEnabled}"/>
-                                        <CheckBox x:Name="LimitToggle" Content="限制自动压缩时的最大长边  /  px" VerticalAlignment="Center" IsChecked="{Binding LimitEnabled}"/>
+                                        <CheckBox x:Name="LimitToggle" Content="{tr:Loc LimitEdge}" VerticalAlignment="Center" IsChecked="{Binding LimitEnabled}"/>
                                     </DockPanel>
-                                    <CheckBox IsChecked="{Binding Own}" Margin="0,12,0,6" Content="放宽独占贴图的尺寸限制"/>
-                                    <TextBlock Text="给只用于单个部位的贴图保留更多细节。手动上限仍然生效，部分文件可能变大。" Style="{StaticResource Hint}"/>
+                                    <CheckBox IsChecked="{Binding Own}" Margin="0,12,0,6" Content="{tr:Loc Own}"/>
+                                    <TextBlock Text="{tr:Loc OwnHint}" Style="{StaticResource Hint}"/>
                                 </StackPanel>
                                 <Separator Margin="0,20" Background="{DynamicResource OutlineBrush}"/>
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Quality}" Foreground="{DynamicResource Accent}" FontWeight="Bold"/>
-                                    <TextBlock Text="JPEG 质量" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{tr:Loc Jpeg}" FontWeight="SemiBold"/>
                                 </DockPanel>
                                 <Slider Minimum="1" Maximum="100" Margin="0,10" IsSnapToTickEnabled="True" TickFrequency="1" Value="{Binding Quality}"/>
-                                <TextBlock Text="数值越高，JPEG 贴图通常越清晰，体积也越大。透明贴图会自动保留透明度。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="{tr:Loc JpegHint}" Style="{StaticResource Hint}"/>
                                 <Separator Margin="0,20" Background="{DynamicResource OutlineBrush}"/>
-                                <TextBlock Text="工作区偏好" Style="{StaticResource Heading}" Margin="0,0,0,14"/>
-                                <CheckBox Content="记住压缩参数和保存位置" IsChecked="{Binding RememberSettings}" Margin="0,0,0,12"/>
-                                <CheckBox Content="下次启动时提示恢复未完成的卡片" IsChecked="{Binding RememberQueue}"/>
-                                <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,14" Text="开启后，仅在本机记录原卡路径、大小、修改时间和单图规则。恢复时跳过已变更的文件，不会自动压缩。"/>
-                                <CheckBox Content="添加文件夹时包含子文件夹" IsChecked="{Binding Recursive}"/>
+                                <TextBlock Text="{tr:Loc Preferences}" Style="{StaticResource Heading}" Margin="0,0,0,14"/>
+                                <CheckBox Content="{tr:Loc Remember}" IsChecked="{Binding RememberSettings}" Margin="0,0,0,12"/>
+                                <CheckBox Content="{tr:Loc Recovery}" IsChecked="{Binding RememberQueue}"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,14" Text="{tr:Loc RecoveryHint}"/>
+                                <CheckBox Content="{tr:Loc Recursive}" IsChecked="{Binding Recursive}"/>
                                 <DockPanel Margin="0,16,0,0">
-                                    <Button Content="更改位置" DockPanel.Dock="Right" Click="ChooseOutput"/>
-                                    <Button Content="恢复默认位置" DockPanel.Dock="Right" Click="ResetOutput" Margin="0,0,8,0"/>
-                                    <TextBlock Text="{Binding OutputHint}" VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding OutputHint}"/>
+                                    <Button Content="{tr:Loc ChooseOutput}" DockPanel.Dock="Right" Click="ChooseOutput"/>
+                                    <Button Content="{tr:Loc DefaultPath}" DockPanel.Dock="Right" Click="ResetOutput" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{tr:Display OutputHint}" VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" ToolTip="{tr:Display OutputHint}"/>
                                 </DockPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
             </TabItem>
-            <TabItem Header="贴图管理" x:Name="EditorPage">
+            <TabItem Header="{tr:Loc Manage}" x:Name="EditorPage">
                 <local:TexturePanel x:Name="Browser" DataContext="{Binding Editor}"/>
             </TabItem>
-            <TabItem x:Name="DetailsPage" Header="贴图明细">
+            <TabItem x:Name="DetailsPage" Header="{tr:Loc TextureDetails}">
                 <Border Style="{StaticResource Panel}" Padding="20">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-                            <Button DockPanel.Dock="Right" Content="对照原卡与输出" ToolTip="选中贴图可直接跳到对应 TexID" Click="CompareSelected" Style="{StaticResource Primary}"
+                            <Button DockPanel.Dock="Right" Content="{tr:Loc CompareOutput}" ToolTip="{tr:Loc Jump}" Click="CompareSelected" Style="{StaticResource Primary}"
                                     IsEnabled="{Binding HasResult}" Margin="16,0,0,0"/>
-                            <TextBlock Text="选择卡片" Style="{StaticResource Heading}" Margin="0,0,16,0"/>
+                            <TextBlock Text="{tr:Loc ChooseCard}" Style="{StaticResource Heading}" Margin="0,0,16,0"/>
                             <ComboBox ItemsSource="{Binding Cards}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" Padding="8,6"/>
                         </DockPanel>
                         <Border DockPanel.Dock="Top" Background="{DynamicResource TintBrush}" CornerRadius="7" Padding="12,10" Margin="0,0,0,14"
@@ -429,31 +522,31 @@
                             </DockPanel>
                         </Border>
                         <TextBlock DockPanel.Dock="Bottom" Margin="0,14,0,0" Style="{StaticResource Hint}"
-                                   Text="体积以字节计。MAE 是核心已测得的编码后平均绝对误差，空白表示未测。这里显示每张卡上一次压缩的明细。"/>
+                                   Text="{tr:Loc Mae}"/>
                         <Grid>
                             <DataGrid x:Name="Textures" ItemsSource="{Binding Selected.Rows}" MouseDoubleClick="CompareRow">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="TexID" Binding="{Binding Id}" Width="60"/>
-                                    <DataGridTextColumn Header="类型" Binding="{Binding Kind}" Width="90"/>
-                                    <DataGridTextColumn Header="原尺寸" Binding="{Binding Before}" Width="96"/>
-                                    <DataGridTextColumn Header="输出尺寸" Binding="{Binding After}" Width="96"/>
-                                    <DataGridTextColumn Header="格式" Binding="{Binding Format}" Width="66"/>
-                                    <DataGridTextColumn Header="原体积" Binding="{Binding InputBytes, StringFormat=N0}" Width="96"/>
-                                    <DataGridTextColumn Header="压缩后" Binding="{Binding OutputBytes, StringFormat=N0}" Width="96"/>
-                                    <DataGridTextColumn Header="节省" Binding="{Binding Saved, StringFormat=N0}" Width="96"/>
+                                    <DataGridTextColumn Header="{tr:Loc Kind}" Binding="{tr:Display Kind}" Width="90"/>
+                                    <DataGridTextColumn Header="{tr:Loc Dimensions}" Binding="{Binding Before}" Width="96"/>
+                                    <DataGridTextColumn Header="{tr:Loc NewSize}" Binding="{Binding After}" Width="96"/>
+                                    <DataGridTextColumn Header="{tr:Loc Format}" Binding="{Binding Format}" Width="66"/>
+                                    <DataGridTextColumn Header="{tr:Loc OriginalSize}" Binding="{Binding InputBytes, StringFormat=N0}" Width="96"/>
+                                    <DataGridTextColumn Header="{tr:Loc After}" Binding="{Binding OutputBytes, StringFormat=N0}" Width="96"/>
+                                    <DataGridTextColumn Header="{tr:Loc Savings}" Binding="{Binding Saved, StringFormat=N0}" Width="96"/>
                                     <DataGridTextColumn Header="MAE" Binding="{Binding Mae, StringFormat=F2}" Width="70"/>
-                                    <DataGridTextColumn Header="细节保护" Binding="{Binding Protection}" Width="84"/>
-                                    <DataGridTextColumn Header="处理依据" Binding="{Binding Decision}" Width="*" MinWidth="150">
+                                    <DataGridTextColumn Header="{tr:Loc Protection}" Binding="{tr:Display Protection}" Width="84"/>
+                                    <DataGridTextColumn Header="{tr:Loc Decision}" Binding="{tr:Display Decision}" Width="*" MinWidth="150">
                                         <DataGridTextColumn.ElementStyle>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                                <Setter Property="ToolTip" Value="{Binding Decision}"/>
+                                                <Setter Property="ToolTip" Value="{tr:Display Decision}"/>
                                             </Style>
                                         </DataGridTextColumn.ElementStyle>
                                     </DataGridTextColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Text="请先在压缩队列中完成压缩，再选择卡片查看明细。" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="{tr:Loc NoDetails}" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Style.Triggers>
@@ -468,33 +561,33 @@
                     </DockPanel>
                 </Border>
             </TabItem>
-            <TabItem x:Name="PresetsPage" Header="压缩预设">
+            <TabItem x:Name="PresetsPage" Header="{tr:Loc Presets}">
                 <local:PresetPanel DataContext="{Binding Presets}"/>
             </TabItem>
-            <TabItem x:Name="GuidePage" Header="使用说明">
+            <TabItem x:Name="GuidePage" Header="{tr:Loc Guide}">
                 <Border Style="{StaticResource Panel}" Padding="36">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel MaxWidth="800" HorizontalAlignment="Left">
-                            <TextBlock Text="批量压缩服装卡和角色卡" Style="{StaticResource Heading}"/>
+                            <TextBlock Text="{tr:Loc GuideStart}" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="将 PNG 卡片拖到首页，点击“开始压缩”。默认使用均衡档，原文件保持不变。想比较三个档位时可以点“预估三档体积”。预估需要实际编码，会多花一些时间，不写出文件。"/>
-                            <TextBlock Text="选择分辨率策略" Style="{StaticResource Heading}"/>
+                                       Text="{tr:Loc GuideStartBody}"/>
+                            <TextBlock Text="{tr:Loc GuideMode}" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="紧凑、均衡和画质优先会逐张分析贴图，自动选择分辨率。默认不设手动上限。需要控制最大尺寸时，打开高级设置，勾选限制最大长边。即使放宽独占贴图的尺寸限制，手动上限仍然优先。"/>
+                                       Text="{tr:Loc GuideAuto}"/>
                             <TextBlock Margin="0,0,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="固定上限模式统一限制可处理的贴图长边。无法识别的格式原样保留。为满足上限，部分贴图可能比原图占用更多字节。试算始终比较三个自适应档位，并沿用自适应高级设置。切换模式或修改固定最大长边会保留试算结果。"/>
-                            <TextBlock Text="按部位管理贴图" Style="{StaticResource Heading}"/>
+                                       Text="{tr:Loc GuideFixed}"/>
+                            <TextBlock Text="{tr:Loc GuideRules}" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="压缩前打开贴图管理，按部位或类型筛选，选中贴图并应用规则。共享贴图的修改影响引用它的全部部位。单图上限与全局上限取较小值，原样保留会跳过压缩和尺寸限制。规则只属于当前队列里的这张卡，移除卡片或退出程序后清除。"/>
-                            <TextBlock Text="预览、换装与预设" Style="{StaticResource Heading}"/>
+                                       Text="{tr:Loc GuideRulesBody}"/>
+                            <TextBlock Text="{tr:Loc GuideSets}" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="双击原卡贴图可放大或查看 Alpha 通道。选择换装组只会筛选列表。点击「仅压缩本组」并确认后才会设置规则，跨组共享的贴图会保留。压缩预设页可将当前设置和单图规则另存为 JSON，打开文件后先核对匹配结果，再应用到队列和当前卡。"/>
-                            <TextBlock Text="检查输出与画质" Style="{StaticResource Heading}"/>
+                                       Text="{tr:Loc GuideSetsBody}"/>
+                            <TextBlock Text="{tr:Loc GuideOutput}" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="新卡默认放在原卡旁的 KoiTexture-Output 目录，遇到同名文件会自动编号。双击已压缩的队列行可查看贴图明细，再双击贴图检查颜色、透明度和差异。工具箱中的画质对照可手动选择两张卡。"/>
-                            <TextBlock Text="批量导出、移除和修复" Style="{StaticResource Heading}"/>
+                                       Text="{tr:Loc GuideOutputBody}"/>
+                            <TextBlock Text="{tr:Loc GuideBatch}" Style="{StaticResource Heading}"/>
                             <TextBlock Margin="0,12,0,24" TextWrapping="Wrap" LineHeight="26"
-                                       Text="在贴图管理中按住 Ctrl 或 Shift 多选，也可全选筛选结果。导出会创建新文件夹。移除只作用于另存的副本。工具箱中的检查与修复会检查整个队列，仅对符合条件的服装卡提供长度修复副本。"/>
+                                       Text="{tr:Loc GuideBatchBody}"/>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>

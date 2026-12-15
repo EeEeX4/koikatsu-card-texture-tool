@@ -51,7 +51,7 @@ internal sealed class PresetViewModel : ObservableModel
         (UseSettings || UseRules && Matches.Any(m => m.Target != null));
     public string Summary => !HasRules ? "没有单图规则" : workspace.Editor.Entries.Count == 0 ?
         "请先选择有贴图的卡片并等待读取，或取消勾选合并规则。" :
-        $"共 {Matches.Length} 条   ·   匹配 {Matches.Count(m => m.Target != null)} 条   ·   跳过 {Matches.Count(m => m.Target == null)} 条";
+        Texts.F("PresetCounts", Matches.Length, Matches.Count(m => m.Target != null), Matches.Count(m => m.Target == null));
     public string EmptyText => HasRules ? "" : preset == null ? "打开预设后，在这里核对贴图匹配情况。" : "此预设只包含全局压缩设置。";
 
     internal void Save(string path)

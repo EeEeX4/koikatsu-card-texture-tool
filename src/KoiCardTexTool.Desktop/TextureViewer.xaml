@@ -1,8 +1,9 @@
 <Window x:Class="KoiCardTexTool.Desktop.TextureViewer" x:ClassModifier="internal"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:tr="clr-namespace:KoiCardTexTool.Desktop"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Width="1060" Height="760" MinWidth="610" MinHeight="360" WindowStartupLocation="CenterOwner"
- FontFamily="Microsoft YaHei UI" FontSize="14" Background="#192A2B" Foreground="#EDF8F5"
+ FontFamily="{tr:Loc UiFont}" FontSize="14" Background="#192A2B" Foreground="#EDF8F5"
  Loaded="LoadTexture" Closed="CloseViewer" PreviewKeyDown="OnKey">
  <Window.Resources>
   <Style TargetType="Button">
@@ -31,16 +32,16 @@
  <DockPanel>
   <DockPanel DockPanel.Dock="Top" Margin="16,12">
    <StackPanel x:Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="False">
-    <Button x:Name="ColorButton" Content="原图" Tag="active" Click="Channel"/>
+    <Button x:Name="ColorButton" Content="{tr:Loc Original}" Tag="active" Click="Channel"/>
     <Button x:Name="AlphaButton" Content="Alpha" Click="Channel"/>
-    <Button Content="适应窗口" Margin="20,0,3,0" Click="Fit"/>
+    <Button Content="{tr:Loc Fit}" Margin="20,0,3,0" Click="Fit"/>
     <Button Content="100%" Click="Actual"/>
    </StackPanel>
    <TextBlock x:Name="Info" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
   </DockPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="18,10">
    <TextBlock x:Name="Zoom" DockPanel.Dock="Right" Foreground="#70DECD" FontWeight="SemiBold"/>
-   <TextBlock Foreground="#ADC3C1" Text="滚轮缩放    ·    按住左键拖动    ·    Esc 关闭"/>
+   <TextBlock Foreground="#ADC3C1" Text="{tr:Loc Pan}"/>
   </DockPanel>
   <Grid Background="#10191B">
    <Canvas x:Name="Surface" ClipToBounds="True" Background="Transparent" SizeChanged="ResizeView"
@@ -60,7 +61,7 @@
     </Border>
    </Canvas>
    <TextBlock x:Name="Status" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32"
-    TextWrapping="Wrap" Text="正在读取原卡贴图…"/>
+    TextWrapping="Wrap" Text="{tr:Loc Loading}"/>
   </Grid>
  </DockPanel>
 </Window>

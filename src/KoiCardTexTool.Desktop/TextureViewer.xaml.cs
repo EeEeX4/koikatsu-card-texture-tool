@@ -24,7 +24,7 @@ internal partial class TextureViewer : Window
         InitializeComponent();
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        Title = $"原卡贴图 · TexID {id}";
+        Title = $"{Texts.Get("SourceTextures")} · TexID {id}";
         Info.Text = $"TexID {id}";
     }
 

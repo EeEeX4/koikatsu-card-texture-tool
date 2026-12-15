@@ -45,6 +45,27 @@ internal static class SampleCard
         return output.ToArray();
     }
 
+    internal static byte[] Landscape(int index)
+    {
+        using var bitmap = new Bitmap(320, 400);
+        using var canvas = Graphics.FromImage(bitmap);
+        canvas.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var colors = new[] { 0x347B93, 0xDE8560, 0x509788, 0x8879AD, 0xC79553, 0x516FA4 };
+        var color = Color.FromArgb(colors[(index - 1) % colors.Length] | unchecked((int)0xff000000));
+        canvas.Clear(color);
+        using var sun = new System.Drawing.SolidBrush(Color.FromArgb(255, 240, 199));
+        canvas.FillEllipse(sun, 36 + index * 41 % 150, 48 + index % 3 * 30, 100, 100);
+        for (int k = 0; k < 4; k++)
+        {
+            using var brush = new System.Drawing.SolidBrush(Color.FromArgb(100 + k * 20, k == 0 ? Color.White : Color.MidnightBlue));
+            int x = (k + index) % 2 == 0 ? -370 : -80;
+            canvas.FillEllipse(brush, x, 150 + 52 * k - index * 2, 700, 450);
+        }
+        using var output = new MemoryStream();
+        bitmap.Save(output, ImageFormat.Png);
+        return output.ToArray();
+    }
+
     internal static byte[] Pack(byte[] cover, params byte[][] textures)
     {
         if (textures.Length is < 1 or > 9) throw new ArgumentOutOfRangeException(nameof(textures));

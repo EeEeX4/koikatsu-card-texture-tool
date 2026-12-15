@@ -37,7 +37,7 @@ internal sealed record CardCover(string Kind, int Length, string Problem = "")
         return new("待识别", end);
     }
 
-    internal async Task<BitmapSource?> DecodeAsync(string path)
+    internal async Task<BitmapSource?> DecodeAsync(string path, int maxSide = 112)
     {
         if (Length is < 33 or > 16 * 1024 * 1024) return null;
         await Workers.WaitAsync();
@@ -57,8 +57,8 @@ internal sealed record CardCover(string Kind, int Length, string Problem = "")
                 image.CacheOption = BitmapCacheOption.OnLoad;
                 image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
                 image.StreamSource = stream;
-                if (w > h) image.DecodePixelWidth = Math.Min(w, 112);
-                else image.DecodePixelHeight = Math.Min(h, 112);
+                if (w > h) image.DecodePixelWidth = Math.Min(w, maxSide);
+                else image.DecodePixelHeight = Math.Min(h, maxSide);
                 image.EndInit();
                 image.Freeze();
                 return image;

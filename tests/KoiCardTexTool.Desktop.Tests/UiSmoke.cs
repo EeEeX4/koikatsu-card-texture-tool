@@ -68,6 +68,103 @@ internal static class UiSmoke
         encoder.Save(stream);
     }
 
+    static async Task VerifyGallery(MainWindow window, WorkspaceViewModel vm, string root)
+    {
+        window.QueuePage.IsSelected = true;
+        vm.ClearCommand.Execute(null);
+        vm.Mode = 2;
+        vm.OutputDirectory = Path.Combine(root, "gallery-out");
+        var input = Directory.CreateDirectory(Path.Combine(root, "gallery")).FullName;
+        var texture = SampleCard.Swatch(0);
+        var paths = Enumerable.Range(1, 8).Select(i =>
+        {
+            var name = (i <= 2 ? "Azure" : "Meadow") + $" {i:00}.png";
+            string path = Path.Combine(input, name);
+            File.WriteAllBytes(path, SampleCard.Pack(SampleCard.Landscape(i), texture));
+            return path;
+        }).ToArray();
+        await vm.ImportAsync(paths);
+        vm.Gallery = true;
+        await Until(() => vm.Tiles.All(c => c.Cover != null));
+        await Layout(window, "gallery");
+        Require(window.GalleryView.Items.Count == 6 && vm.AllMarked && vm.NextPage, "gallery first page");
+        vm.MovePage(1);
+        await Layout(window, "gallery-last");
+        Require(vm.PreviousPage && vm.Tiles.Length == 2 && vm.Selected == vm.Tiles[0], "gallery last page");
+        vm.Filter = 1;
+        Require(vm.NoMatches && vm.Selected == null && vm.MarkedCount == 8, "empty type filter");
+        vm.Filter = 2;
+        vm.Search = "azure";
+        vm.MarkCards(true);
+        Require(vm.MarkedCount == 2 && vm.Matches.Length == 2, "marked search results");
+        vm.Search = "";
+        vm.Filter = 0;
+        var viewer = new CoverWindow(vm.Matches, vm.Selected);
+        await Task.WhenAll(viewer.MoveAsync(0), viewer.MoveAsync(1));
+        Require(viewer.Picture.Source != null && viewer.FileName.Text == vm.Matches[1].Name &&
+            viewer.Picture.Source.Width > 112, "gallery enlarged cover");
+        viewer.Close();
+        for (int i = 1; i <= 3; i++)
+        {
+            window.LanguagePicker.SelectedIndex = i;
+            window.SetTheme(i == 2);
+            await Layout(window, "gallery-" + new[] { "zh", "en", "ja", "ko" }[i]);
+            Require(vm.MarkedCount == 2 && vm.Matches.Length == 8 && vm.StartLabel == Texts.F("StartN", 2)
+                && Texts.Live.Index == i && !vm.StartLabel.Contains("压缩"), "switch language and preserve scope");
+        }
+        window.LanguagePicker.SelectedIndex = 1;
+        vm.Gallery = false;
+        await Layout(window, "small-en", 932, 590);
+        window.LanguagePicker.SelectedIndex = 0;
+        vm.MarkCards(false);
+        vm.MarkCards(false);
+        Require(vm.MarkedCount == 0 && !vm.CompressCommand.CanExecute(null), "clear checked cards");
+        vm.Search = "azure";
+        vm.MarkCards(true);
+        vm.Search = "meadow";
+        Require(vm.ScopeHint.Contains('2') && vm.Matches.All(c => !c.Marked), "hidden selection count");
+        await Layout(window, "hidden");
+        var first = vm.Cards.Single(c => c.Path == paths[0]);
+        var second = vm.Cards.Single(c => c.Path == paths[1]);
+        var passes = new System.Collections.Concurrent.ConcurrentDictionary<int, int>();
+        await Task.Run(() => EngineService.Preview(first.Path, 0, 90, false, CancellationToken.None,
+            progress: (pass, done, total) => { if (total > 0 && done == total) passes[pass] = done; }));
+        Require(passes.Count == 3, "missing preview pass updates");
+        bool live = false;
+        void Watch(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(vm.Progress) && vm.Progress is > 0 and < 50 && vm.IsBusy) live = true;
+        }
+        vm.PropertyChanged += Watch;
+        var saved = File.ReadAllBytes(second.Path);
+        File.AppendAllText(second.Path, "changed");
+        vm.CompressCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        vm.PropertyChanged -= Watch;
+        Require(live && vm.Report.Completed == 1 && vm.Report.Failed == 1 && vm.CanRetry &&
+            File.Exists(first.Output) && vm.Cards.Count(c => c.Output.Length > 0) == 1, "partial batch with live progress");
+        Require(vm.RevealPath == first.Output && !vm.HasResult, "output hidden by search");
+        window.LanguagePicker.SelectedIndex = 1;
+        await Layout(window, "result-en");
+        Require(!vm.Status.Contains("成功") && !vm.Report.Counts.Contains("成功"), "stale translated report");
+        window.LanguagePicker.SelectedIndex = 0;
+        var output = first.Output;
+        File.WriteAllBytes(second.Path, saved);
+        File.SetLastWriteTimeUtc(second.Path, second.Modified);
+        vm.Search = "";
+        await Layout(window, "retry");
+        vm.RetryCommand.Execute(null);
+        await Until(() => !vm.IsBusy);
+        Require(!vm.CanRetry && vm.Report.Completed == 1 && vm.Report.Failed == 0 &&
+            first.Output == output && File.Exists(second.Output) && Directory.GetFiles(vm.OutputDirectory, "*.png").Length == 2,
+            "retry must skip successful and unchecked cards");
+        vm.Filter = 4;
+        Require(vm.Matches.Length == 2, "completed filter");
+        vm.Filter = 0;
+        vm.ClearCommand.Execute(null);
+        Console.WriteLine("Gallery, four languages, scoped selection, progress and retry passed");
+    }
+
     static async Task VerifyRecovery(string root)
     {
         var file = Path.Combine(root, "session.json");
@@ -75,10 +172,12 @@ internal static class UiSmoke
         var changed = Path.Combine(root, "changed.png");
         var done = Path.Combine(root, "done.png");
         var gone = Path.Combine(root, "gone.png");
-        foreach (var path in new[] { p, changed, done, gone }) File.WriteAllBytes(path, SampleCard.Create());
+        var skipped = Path.Combine(root, "unchecked.png");
+        foreach (var path in new[] { p, changed, done, gone, skipped }) File.WriteAllBytes(path, SampleCard.Create());
         var first = new WorkspaceViewModel();
         var session = new WorkspaceSession(first, file);
-        await first.ImportAsync([p, changed, done, gone]);
+        await first.ImportAsync([p, changed, done, gone, skipped]);
+        first.Cards.Single(c => c.Path == skipped).Marked = false;
         first.Mode = 3;
         first.Limit = 1024;
         first.LimitEnabled = true;
@@ -92,11 +191,17 @@ internal static class UiSmoke
         Require(!File.ReadAllText(file).Contains("resume.png"), "queue persisted without opt-in");
         first.RememberQueue = true;
         session.Save();
+        Require(!File.ReadAllText(file).Contains("unchecked.png"), "unchecked card in saved session");
         File.Delete(gone);
         File.AppendAllText(changed, "changed");
         var preview = new MainWindow([], file);
         await Layout(preview, "recovery");
+        preview.LanguagePicker.SelectedIndex = 2;
         preview.Close();
+        var reopened = new MainWindow([], file);
+        Require(reopened.LanguagePicker.SelectedIndex == 2 && Texts.Live.Index == 2, "language preference");
+        reopened.LanguagePicker.SelectedIndex = 0;
+        reopened.Close();
         var next = new WorkspaceViewModel();
         var resumed = new WorkspaceSession(next, file);
         Require(!next.Recursive && next.OutputDirectory == root && next.Mode == 3 && next.AdaptiveLimit == 1024
@@ -511,6 +616,7 @@ internal static class UiSmoke
         window.LimitToggle.IsChecked = false;
         Require(vm.AdaptiveLimit == 0 && vm.Limit == 512 && vm.Edge == 1024 && vm.PreviewQuality == "—",
             "disabling ceiling lost settings or retained stale preview");
+        await VerifyGallery(window, vm, root);
         await VerifyRecovery(root);
         await VerifyDiagnostics(window, vm, root);
         await VerifyEditor(window, vm, root);

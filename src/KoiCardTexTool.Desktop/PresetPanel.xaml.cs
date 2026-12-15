@@ -9,14 +9,14 @@ public partial class PresetPanel : UserControl
 {
     public PresetPanel() => InitializeComponent();
     PresetViewModel Model => (PresetViewModel)DataContext;
-    const string Filter = "WPF 压缩预设 (*.json)|*.json";
+    static string Filter => "WPF " + Texts.Get("PresetType") + " (*.json)|*.json";
 
     void Save(object sender, RoutedEventArgs e)
     {
         var dialog = new SaveFileDialog
         {
-            Title = "保存压缩预设", Filter = Filter, DefaultExt = ".json",
-            FileName = "贴图压缩预设.json", OverwritePrompt = true
+            Title = Texts.Get("SaveProfileTitle"), Filter = Filter, DefaultExt = ".json",
+            FileName = Texts.Get("PresetType") + ".json", OverwritePrompt = true
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             Run(() => Model.Save(dialog.FileName));
@@ -24,7 +24,7 @@ public partial class PresetPanel : UserControl
 
     void LoadFile(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "选择压缩预设", Filter = "压缩预设 (*.json;*.png)|*.json;*.png", CheckFileExists = true };
+        var dialog = new OpenFileDialog { Title = Texts.Get("OpenProfileTitle"), Filter = Texts.Get("PresetType") + " (*.json;*.png)|*.json;*.png", CheckFileExists = true };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             Run(() => Model.Open(dialog.FileName));
     }
@@ -36,7 +36,7 @@ public partial class PresetPanel : UserControl
         try { action(); }
         catch (Exception error)
         {
-            MessageBox.Show(Window.GetWindow(this), error.Message, "预设操作失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(Window.GetWindow(this), error.Message, Texts.Get("ProfileError"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 }

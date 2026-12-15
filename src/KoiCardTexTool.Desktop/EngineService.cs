@@ -53,16 +53,16 @@ internal sealed class EngineService
     }
 
     internal static long[] Preview(string path, int edge, int quality, bool own, CancellationToken token,
-        IReadOnlyDictionary<long, TextureOverride> overrides = null)
+        IReadOnlyDictionary<long, TextureOverride> overrides = null, Action<int, int, int> progress = null)
     {
         token.ThrowIfCancellationRequested();
-        return TexTool.CompareSizes(path, Plan(edge, quality), quality, 0, Settings((int)AdaptiveMode.Compact, own, edge, overrides), null, token, out _)
+        return TexTool.CompareSizes(path, Plan(edge, quality), quality, 0, Settings((int)AdaptiveMode.Compact, own, edge, overrides), null, token, out _, progress)
             .Select(result => result.CardAfter).ToArray();
     }
 
     internal static RunResult Compress(string path, string outputDirectory, int mode, int edge,
         int quality, bool own, CancellationToken token,
-        IReadOnlyDictionary<long, TextureOverride> overrides = null)
+        IReadOnlyDictionary<long, TextureOverride> overrides = null, Action<int, int, int> progress = null)
     {
         token.ThrowIfCancellationRequested();
         var settings = Settings(mode, own, edge, overrides);
@@ -74,7 +74,8 @@ internal sealed class EngineService
         try
         {
             var result = TexTool.Repack(settings, path, staged, plan, 1024, "auto", quality, 1024,
-                null, true, null, null, 0, null, null, Cancelled);
+                null, true, null, null, 0, null,
+                progress == null ? null : (done, total) => progress(0, done, total), Cancelled);
             token.ThrowIfCancellationRequested();
             if (result.Rc == 5) throw new OperationCanceledException(token);
             if (result.Rc != 0 || result.Copied)
@@ -116,7 +117,7 @@ internal sealed class EngineService
         int edge = settings.SizingFor(rule).Limit;
         string format = rule.Format == "auto" ? "自动" : stat.SourceFormat == "HDR" ? "保留 HDR" : "PNG";
         string limit = rule.Limit > 0 ? $" ≤ {edge}px" : "";
-        return $"逐张{format}{limit} · {Explain(stat, mode, edge)}";
+        return Texts.F("SpecialFormat", Texts.T(format), limit, Texts.T(Explain(stat, mode, edge)));
     }
 
     private static string Explain(TexStat stat, int mode, int edge) => stat.Choice switch

@@ -14,9 +14,9 @@ internal sealed record ProfileSettings(int Mode, int FixedEdge, int Quality, boo
     internal static ProfileSettings Capture(WorkspaceViewModel vm) =>
         new(vm.Mode, vm.Edge, vm.Quality, vm.LimitEnabled, vm.Limit, vm.Own);
 
-    public string Summary => $"{(Mode switch { 0 => "固定上限", 1 => "紧凑", 2 => "均衡", 3 => "画质优先", _ => "未选择" })}   ·   " +
-        (Mode == 0 ? $"{FixedEdge} px" : LimitEnabled ? $"自动 ≤ {Limit} px" : "逐图自动") +
-        $"   ·   JPEG {Quality}" + (Mode != 0 && Own ? "   ·   独占保护" : "");
+    public string Summary => Texts.Get(Mode switch { 0 => "Fixed", 1 => "Compact", 2 => "Balanced", 3 => "Quality", _ => "Unknown" }) + "   ·   " +
+        (Mode == 0 ? $"{FixedEdge} px" : LimitEnabled ? $"{Texts.Get("Auto")} ≤ {Limit} px" : Texts.Get("AutoSize")) +
+        $"   ·   JPEG {Quality}" + (Mode != 0 && Own ? "   ·   " + Texts.Get("OwnActive") : "");
 
     internal bool Valid(int[] edges) => Mode is >= 0 and <= 3 && Quality is >= 1 and <= 100 &&
         edges.Contains(FixedEdge) && edges.Contains(Limit);

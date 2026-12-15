@@ -1,5 +1,6 @@
 <UserControl x:Class="KoiCardTexTool.Desktop.PresetPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:tr="clr-namespace:KoiCardTexTool.Desktop"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
         <ResourceDictionary Source="Palette.xaml"/>
@@ -12,51 +13,51 @@
         <Border Style="{StaticResource Panel}" Padding="20,18" Margin="0,0,16,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <TextBlock Text="保存当前设置" Style="{StaticResource Heading}"/>
+                    <TextBlock Text="{tr:Loc SaveSettings}" Style="{StaticResource Heading}"/>
                     <TextBlock Text="{Binding CurrentSettings}" TextWrapping="Wrap" Margin="0,16,0,12" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                    <CheckBox Content="包含当前卡的单图规则" IsChecked="{Binding IncludeRules}"/>
-                    <TextBlock Style="{StaticResource Hint}" Text="只保存压缩设置和规则指纹，不含原卡路径、图片或输出目录。" Margin="0,10,0,18"/>
-                    <Button Content="另存为 JSON 预设" Click="Save" Padding="10,10"/>
+                    <CheckBox Content="{tr:Loc IncludeRules}" IsChecked="{Binding IncludeRules}"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="{tr:Loc Privacy}" Margin="0,10,0,18"/>
+                    <Button Content="{tr:Loc SavePreset}" Click="Save" Padding="10,10"/>
                     <Separator Margin="0,22,0,18" Background="{DynamicResource OutlineBrush}"/>
-                    <TextBlock Text="规则如何匹配" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock Text="{tr:Loc Matching}" FontSize="15" FontWeight="SemiBold"/>
                     <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,10" LineHeight="22"
-                               Text="同类卡片按分组、部位、材质和属性匹配。缺少材质信息时还要核对原始贴图内容。编号相同不会直接套用。"/>
+                               Text="{tr:Loc MatchingBody}"/>
                     <TextBlock Style="{StaticResource Hint}" LineHeight="22"
-                               Text="无法匹配或有冲突的规则会跳过。可导入旧 JSON 和 PNG 预设，核对后再应用。"/>
+                               Text="{tr:Loc MatchingConflicts}"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
         <Border Style="{StaticResource Panel}" Grid.Column="1" Padding="20,18">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top">
-                    <Button Content="打开预设…" Click="LoadFile" DockPanel.Dock="Right"/>
-                    <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" Style="{StaticResource Heading}"/>
+                    <Button Content="{tr:Loc OpenPreset}" Click="LoadFile" DockPanel.Dock="Right"/>
+                    <TextBlock Text="{tr:Display FileName}" TextTrimming="CharacterEllipsis" Style="{StaticResource Heading}"/>
                 </DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Settings}" Style="{StaticResource Hint}" Margin="0,8,0,16"/>
+                <TextBlock DockPanel.Dock="Top" Text="{tr:Display Settings}" Style="{StaticResource Hint}" Margin="0,8,0,16"/>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                    <TextBlock Text="当前卡片" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="{tr:Loc Current}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <ComboBox ItemsSource="{Binding Workspace.Cards}" DisplayMemberPath="Name" Padding="8,6"
                               SelectedItem="{Binding Workspace.Selected}" ToolTip="{Binding Workspace.Selected.Path}"/>
                 </DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" Foreground="{DynamicResource Accent}" Margin="0,0,0,10"/>
+                <TextBlock DockPanel.Dock="Top" Text="{tr:Display Summary}" Foreground="{DynamicResource Accent}" Margin="0,0,0,10"/>
                 <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" IsEnabled="{Binding CanApply}"
-                            Click="ApplyPreset" Content="应用所选设置" Padding="12,9"/>
+                            Click="ApplyPreset" Content="{tr:Loc Apply}" Padding="12,9"/>
                     <StackPanel VerticalAlignment="Center">
-                        <CheckBox Content="全局设置应用于整个队列" IsEnabled="{Binding HasSettings}" IsChecked="{Binding UseSettings}"/>
-                        <CheckBox Content="合并匹配的规则到当前卡，覆盖对应项" Margin="0,6,0,0"
+                        <CheckBox Content="{tr:Loc UseSettings}" IsEnabled="{Binding HasSettings}" IsChecked="{Binding UseSettings}"/>
+                        <CheckBox Content="{tr:Loc UseRules}" Margin="0,6,0,0"
                                   IsChecked="{Binding UseRules}" IsEnabled="{Binding HasRules}"/>
                     </StackPanel>
                 </DockPanel>
-                <TextBlock Text="{Binding Message}" DockPanel.Dock="Bottom" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Margin="0,10,0,0"/>
+                <TextBlock Text="{tr:Display Message}" DockPanel.Dock="Bottom" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Margin="0,10,0,0"/>
                 <Grid>
                     <DataGrid ItemsSource="{Binding Matches}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="来源" Width="96" Binding="{Binding Label}"/>
-                            <DataGridTextColumn Header="目标 ID" Width="76" Binding="{Binding Target}"/>
-                            <DataGridTextColumn Header="处理方式" Width="132" Binding="{Binding Description}"/>
-                            <DataGridTextColumn Header="状态" Width="110" Binding="{Binding Status}"/>
-                            <DataGridTextColumn Header="目标部位" Width="*" MinWidth="104" Binding="{Binding Part}">
+                            <DataGridTextColumn Header="{tr:Loc Source}" Width="96" Binding="{tr:Display Label}"/>
+                            <DataGridTextColumn Header="{tr:Loc Target}" Width="76" Binding="{Binding Target}"/>
+                            <DataGridTextColumn Header="{tr:Loc MethodRule}" Width="132" Binding="{tr:Display Description}"/>
+                            <DataGridTextColumn Header="{tr:Loc Status}" Width="110" Binding="{tr:Display Status}"/>
+                            <DataGridTextColumn Header="{tr:Loc Part}" Width="*" MinWidth="104" Binding="{Binding Part}">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="ToolTip" Value="{Binding Part}"/>
@@ -66,7 +67,7 @@
                             </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding EmptyText}" Style="{StaticResource Hint}" IsHitTestVisible="False"/>
+                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="{tr:Display EmptyText}" Style="{StaticResource Hint}" IsHitTestVisible="False"/>
                 </Grid>
             </DockPanel>
         </Border>

@@ -88,12 +88,12 @@ internal sealed class TextureEditorViewModel(WorkspaceViewModel owner) : Observa
         set { if (Set(ref onlyCustom, value)) Filter(); }
     }
     public TextureRow[] Rows { get; private set; } = [];
-    public string Summary => $"显示 {Rows.Length} / {all.Length} 张   ·   {FormatBytes(Rows.Sum(row => (long)row.Entry.Bytes))}";
-    public string RuleSummary => $"本卡自定义 {card?.Rules.Count ?? 0} 张";
+    public string Summary => Texts.F("Shown", Rows.Length, all.Length, FormatBytes(Rows.Sum(row => (long)row.Entry.Bytes)));
+    public string RuleSummary => Texts.F("Overrides", card?.Rules.Count ?? 0);
     public bool CanUndo => card?.PreviousRules != null;
     public bool CanReset => card?.Rules.Count > 0;
     public string EmptyMessage => message.Length > 0 ? message : Rows.Length == 0 ? "没有符合筛选条件的贴图" : "";
-    public string ApplyLabel => $"应用到筛选结果（{Rows.Length} 张）";
+    public string ApplyLabel => Texts.F("ApplyFiltered", Rows.Length);
     public TextureRow? Current
     {
         get => current;
@@ -131,7 +131,7 @@ internal sealed class TextureEditorViewModel(WorkspaceViewModel owner) : Observa
         1 => "PNG 保留透明度，文件可能增大。HDR 保持原格式。",
         _ => "单图上限与全局上限同时启用时，取较小值。"
     };
-    public string DraftLabel => Formats[FormatIndex] + (CanLimit ? $" · {Limits[LimitIndex]}" : "");
+    public string DraftLabel => Texts.T(Formats[FormatIndex]) + (CanLimit ? $" · {Texts.T(Limits[LimitIndex])}" : "");
 
     internal void CardChanged()
     {

@@ -1,0 +1,334 @@
+CompareTitle	贴图对照	Texture comparison	テクスチャ比較	텍스처 비교
+Split	拖动分割线对照   ·   滚轮同步缩放	Drag divider · Scroll to zoom	境界をドラッグ · ホイールで拡大	구분선 드래그 · 휠로 확대
+Colors	原色对照	Color	カラー	컬러
+Alpha	透明通道	Alpha	アルファ	알파
+Difference	差异图 ×4	Diff ×4	差分 ×4	차이 ×4
+Fit	适应窗口	Fit	全体表示	창에 맞춤
+Before	压缩前	Before	圧縮前	압축 전
+After	压缩后	After	圧縮後	압축 후
+CoverTitle	卡片封面	Card cover	カード画像	카드 표지
+Previous	‹  上一张	‹  Previous	‹  前へ	‹  이전
+Next	下一张  ›	Next  ›	次へ  ›	다음  ›
+AppTitle	KoiCardTexTool  ·  贴图压缩工具 2.0 预览版 7	KoiCardTexTool · Texture compressor 2.0 Preview 7	KoiCardTexTool · テクスチャ圧縮 2.0 Preview 7	KoiCardTexTool · 텍스처 압축 2.0 Preview 7
+Back	←  返回压缩	←  Queue	←  一覧へ	←  목록
+Tools	工具箱	Tools	ツール	도구
+Help	使用帮助	Help	ヘルプ	도움말
+Chinese	简体中文	简体中文	简体中文	简体中文
+Japanese	日本語	日本語	日本語	日本語
+Cancel	取消	Cancel	中止	취소
+Dismiss	忽略	Dismiss	破棄	무시
+Restore	恢复队列	Restore queue	一覧を復元	목록 복원
+Compression	卡片压缩	Compress cards	カード圧縮	카드 압축
+Add	添加卡片	Add cards	カードを追加	카드 추가
+Drop	把卡片拖到这里	Drop your cards here	カードをここにドロップ	여기에 카드를 놓으세요
+DropHint	支持 PNG 角色卡、服装卡，也可以拖入整个文件夹	Add character or outfit PNGs, or drop a folder.	キャラ・衣装の PNG やフォルダーに対応	캐릭터·의상 PNG 또는 폴더를 추가하세요
+AddFile	＋  添加卡片	＋  Add cards	＋ カード追加	＋ 카드 추가
+AddFolder	添加文件夹	Add folder	フォルダー追加	폴더 추가
+AddMore	＋ 添加卡片	＋ Cards	＋ カード	＋ 카드
+Clear	清空	Clear	クリア	비우기
+Gallery	封面	Covers	画像	표지
+List	列表	List	一覧	목록
+AllCards	全部卡片	All cards	すべて	전체
+Character	角色卡	Character	キャラ	캐릭터
+Outfit	服装卡	Outfit	衣装	의상
+Issues	需处理	Issues	要確認	확인 필요
+Saved	已输出	Saved	出力済み	저장됨
+Pending	待压缩	Pending	未処理	대기 중
+Search	搜索文件名	Search file names	ファイル名で検索	파일명 검색
+ClearSearch	清除搜索	Clear search	検索をクリア	검색 지우기
+All	全选	All	全選択	전체 선택
+OnlyResults	仅选筛选结果	Only matches	結果のみ選択	결과만 선택
+ScopeHint	只处理勾选的卡片	Checked cards will run	チェックしたカードのみ	체크한 카드만 처리
+RepairCopy	另存修复副本…	Save repaired copy…	修復版を保存…	복구 사본 저장…
+Remove	移除选中	Remove	外す	제외
+Manage	贴图管理	Textures	テクスチャ	텍스처
+Details	查看明细	Details	詳細	상세
+Card	卡片	Card	カード	카드
+ViewCover	查看封面	View cover	画像を表示	표지 보기
+OriginalSize	原体积	Original	元サイズ	원본
+Status	状态	Status	状態	상태
+NoResults	没有符合条件的卡片	No cards found	該当するカードがありません	일치하는 카드가 없습니다
+Safe	保留原文件，自动检查新卡	Originals kept · Outputs verified	元のカードを保持し出力を検証	원본 보존 · 결과 자동 검사
+Estimate	预估三档体积	Estimate sizes	容量を試算	크기 예측
+EstimateTip	可选。试算会花一些时间，不会生成文件。	Optional trial encoding. No files are saved.	任意の試算です。ファイルは作成しません。	선택 사항입니다. 파일을 저장하지 않습니다.
+Method	压缩方式	Compression	圧縮方法	압축 방식
+FixedHint	当前使用固定上限，点击下方任一档即可恢复自动压缩。	Fixed limit active. Pick a profile below to switch back to automatic sizing.	上限固定中。下のモードを選ぶと自動に戻ります。	고정 상한 사용 중입니다. 아래 모드를 선택하면 자동으로 돌아갑니다.
+Fixed	固定上限	Fixed limit	上限固定	고정 상한
+Compact	紧凑	Compact	容量優先	용량 우선
+CompactHint	尽量减小体积	Smallest files	容量を抑える	크기를 최대로 줄임
+Balanced	均衡	Balanced	バランス	균형
+Recommended	推荐	Default	推奨	추천
+BalancedHint	兼顾体积与纹理细节	Size and detail	容量と細部を両立	크기와 디테일의 균형
+Quality	画质优先	Quality	画質優先	화질 우선
+QualityHint	尽量保留原有细节	Preserve more detail	細部をできるだけ維持	디테일을 최대한 유지
+AdvancedLink	高级设置  ›	Advanced  ›	詳細設定  ›	고급 설정  ›
+Change	更改	Change	変更	변경
+SaveTo	保存位置	Save to	保存先	저장 위치
+Retry	重试未完成项	Retry unfinished cards	未完了を再試行	미완료 항목 재시도
+ToSettings	返回设置	Settings	設定へ	설정
+NextBatch	开始下一批	New batch	次の処理	새 작업
+NextTip	清空整个队列及单图规则，保留已生成的文件	Clear the queue without deleting files	保存済みファイルを残して一覧をクリア	저장된 파일은 그대로 두고 목록만 비웁니다
+CompareSelected	对比所选卡片的画质	Compare selected card	選択したカードを比較	선택한 카드 비교
+ToolsHint	贴图管理和检查使用首页队列。画质对照可以直接选择两个文件。	Use queued cards for editing and checks. Compare can open two files directly.	編集・検査は一覧のカードが対象です。比較は直接ファイルを開けます。	목록에서 카드를 편집하고 검사합니다. 비교할 파일 두 개는 직접 열 수 있습니다.
+ManageHint	编辑规则、批量导出贴图，从副本中移除贴图。	Edit rules, export originals or remove textures from a copy.	ルール編集、一括抽出、コピーからの削除。	규칙 편집, 원본 추출, 사본에서 텍스처 제거.
+Report	压缩明细	Compression details	圧縮の詳細	압축 상세
+ReportHint	查看上次压缩的每张贴图和调整原因。	Review each texture and why it changed.	各テクスチャの処理結果と理由を確認。	텍스처별 결과와 변경 이유를 확인합니다.
+Compare	画质对照	Compare quality	画質を比較	화질 비교
+CompareHint	手动选择两张卡，比较颜色、透明度和差异。	Compare color, alpha and differences between cards.	2 枚の色、透明度、差分を確認。	두 카드의 색상, 알파, 차이를 비교합니다.
+Presets	压缩预设	Presets	プリセット	프리셋
+PresetsHint	保存当前设置，或为其他卡片复用规则。	Save settings or reuse rules on other cards.	設定を保存して別のカードに適用。	설정과 규칙을 다른 카드에 재사용합니다.
+Inspect	检查与修复	Check and repair	検査と修復	검사 및 복구
+InspectHint	检查勾选卡片的结构、引用和贴图，可另存长度修复副本。	Check selected cards. Save a repaired copy if available.	構造と参照を検査し、修復可能ならコピーを保存。	참조와 구조를 검사하고 복구 사본을 저장합니다.
+Advanced	高级设置	Advanced settings	詳細設定	고급 설정
+AdvancedHint	调整压缩参数、输出位置和工作区偏好。	Adjust quality, output and workspace preferences.	画質、出力先と作業環境を設定。	압축, 출력 위치, 작업 공간을 설정합니다.
+Done	完成，返回压缩	Done · Queue	一覧に戻る	완료 · 목록
+Immediate	修改即时生效，适用于整个队列。	Changes take effect immediately.	変更はすぐに反映されます。	변경 사항은 즉시 적용됩니다.
+Defaults	恢复默认参数	Reset settings	初期値に戻す	기본값 복원
+UseFixed	使用固定上限代替自动选择分辨率	Use a fixed size limit instead of automatic sizing	解像度の自動選択をやめて上限を固定する	자동 해상도 대신 고정 상한 사용
+FixedEdge	固定最大长边  /  px	Longest edge / px	長辺の上限 / px	긴 변 상한 / px
+LimitEdge	限制自动压缩时的最大长边  /  px	Limit the longest edge in automatic modes / px	自動モードで長辺を制限する / px	자동 모드에서 긴 변 제한 / px
+Own	放宽独占贴图的尺寸限制	Allow more detail on textures used by one part	単一部位だけのテクスチャの上限を緩和	한 부위만 사용하는 텍스처의 크기 제한 완화
+OwnHint	给只用于单个部位的贴图保留更多细节。手动上限仍然生效，部分文件可能变大。	Manual limits still apply. Preserving detail may increase file size.	手動上限は優先されます。細部を維持すると容量が増える場合があります。	수동 상한이 우선합니다. 파일이 커질 수 있습니다.
+Jpeg	JPEG 质量	JPEG quality	JPEG 品質	JPEG 품질
+JpegHint	数值越高，JPEG 贴图通常越清晰，体积也越大。透明贴图会自动保留透明度。	Higher values usually improve clarity and increase size. Transparency is preserved.	高い値ほど鮮明になりますが、容量が増えます。透明度は維持されます。	높을수록 선명해지지만 크기가 커집니다. 투명도는 유지됩니다.
+Preferences	工作区偏好	Workspace	作業環境	작업 공간
+Remember	记住压缩参数和保存位置	Remember compression settings and output folder	圧縮設定と保存先を記憶	압축 설정 및 저장 위치 기억
+Recovery	下次启动时提示恢复未完成的卡片	Offer to restore unfinished cards on startup	次回起動時に未完了のカードの復元を提案	시작할 때 미완료 카드 복원 제안
+RecoveryHint	开启后，仅在本机记录原卡路径、大小、修改时间和单图规则。恢复时跳过已变更的文件，不会自动压缩。	Stores paths, file size, modification time and rules locally. Changed files are skipped. Recovery never starts compression automatically.	パス、サイズ、更新日時とルールを端末に保存します。変更済みのファイルは除外し、自動で圧縮しません。	경로, 크기, 수정 시각과 규칙을 로컬에 저장합니다. 변경된 파일은 제외하며 자동으로 압축하지 않습니다.
+Recursive	添加文件夹时包含子文件夹	Include subfolders	サブフォルダーも含める	하위 폴더 포함
+ChooseOutput	更改位置	Choose folder	保存先を変更	저장 위치 변경
+DefaultPath	恢复默认位置	Use default	既定の保存先	기본 위치
+TextureDetails	贴图明细	Texture details	テクスチャ詳細	텍스처 상세
+CompareOutput	对照原卡与输出	Compare with original	元のカードと比較	원본과 비교
+Jump	选中贴图可直接跳到对应 TexID	Select a texture to jump to its TexID	選択した TexID に移動	선택한 TexID로 이동
+ChooseCard	选择卡片	Select card	カードを選択	카드 선택
+Mae	体积以字节计。MAE 是核心已测得的编码后平均绝对误差，空白表示未测。这里显示每张卡上一次压缩的明细。	Sizes in bytes. MAE is the mean absolute error after encoding. Blank means unmeasured. Results reflect the last run.	容量はバイト単位。MAE は符号化後の平均絶対誤差、空欄は未測定です。前回の結果を表示します。	단위는 바이트입니다. MAE는 인코딩 후 평균 절대 오차이며 빈칸은 미측정입니다. 마지막 결과를 표시합니다.
+Kind	类型	Type	種類	종류
+Dimensions	原尺寸	Original	元の寸法	원본 크기
+NewSize	输出尺寸	Output	出力寸法	출력 크기
+Format	格式	Format	形式	형식
+Savings	节省	Saved	削減	절약
+Protection	细节保护	Protection	細部保護	디테일 보호
+Decision	处理依据	Reason	処理理由	처리 이유
+NoDetails	请先在压缩队列中完成压缩，再选择卡片查看明细。	Compress a card in the queue to view details.	圧縮済みのカードを選択してください。	압축한 카드를 선택하세요.
+Guide	使用说明	Guide	使い方	사용 안내
+GuideStart	批量压缩服装卡和角色卡	Compress outfits and characters	衣装とキャラを圧縮	의상 및 캐릭터 압축
+GuideStartBody	拖入 PNG 卡片或文件夹，核对勾选张数，点击“开始压缩”。默认使用均衡档，原文件保持不变。筛选不会取消勾选。只想处理搜索结果时，先点“仅选筛选结果”。预估会试算三个档位，不写出文件。	Drop PNG cards or a folder onto the queue. Tick the cards to process, including any hidden by filters. Start with Balanced. Estimate sizes runs three trial encodes without saving. Originals are kept.	PNG やフォルダーを追加し、対象を選択します。非表示でもチェックしたカードは処理されます。初期設定はバランスです。試算は保存せずに 3 モードで実行します。元のカードは残ります。	PNG 카드나 폴더를 추가하고 처리할 카드를 체크하세요. 숨겨진 선택 항목도 처리합니다. 균형이 기본입니다. 예측은 저장 없이 세 모드를 시험합니다. 원본을 보존합니다.
+GuideMode	选择分辨率策略	Choose a profile	モードを選択	압축 모드 선택
+GuideAuto	紧凑、均衡和画质优先会逐张分析贴图，自动选择分辨率。默认不设手动上限。需要控制最大尺寸时，打开高级设置，勾选限制最大长边。即使放宽独占贴图的尺寸限制，手动上限仍然优先。	Compact, Balanced and Quality choose a size for each texture. The optional longest-edge cap in Advanced always takes precedence.	3 モードでは個別に解像度を選びます。詳細設定で長辺の上限を指定すると優先されます。	자동 모드는 텍스처별 해상도를 정합니다. 고급 설정의 수동 상한이 우선합니다.
+GuideFixed	固定上限模式统一限制可处理的贴图长边。无法识别的格式原样保留。为满足上限，部分贴图可能比原图占用更多字节。试算始终比较三个自适应档位，并沿用自适应高级设置。切换模式或修改固定最大长边会保留试算结果。	Fixed mode limits every supported texture. Unsupported formats are kept. Size limits may increase file size. Estimates always compare the three automatic profiles.	上限固定は対応テクスチャのみ処理し、非対応形式は保持します。サイズが増える場合があります。試算は自動の 3 モードを比較します。	고정 상한은 지원되는 텍스처에만 적용하며 용량이 늘 수 있습니다. 예측은 항상 자동 모드 세 가지를 비교합니다.
+GuideRules	按部位管理贴图	Edit by part	部位別の編集	부위별 편집
+GuideRulesBody	压缩前打开贴图管理，按部位或类型筛选，选中贴图并应用规则。共享贴图的修改影响引用它的全部部位。单图上限与全局上限取较小值，原样保留会跳过压缩和尺寸限制。规则只属于当前卡。启用队列恢复后，可以恢复勾选且未完成的卡片及规则。	Filter textures by part or type and apply a rule. Shared textures affect all linked parts. The lower size limit wins. Keep preserves original bytes. Rules belong to one card.	部位や種類で絞り、ルールを適用します。共有テクスチャは全参照先に影響します。小さい上限が優先され、保持なら元のデータが残ります。ルールはカードごとです。	부위나 종류로 필터링하고 규칙을 적용하세요. 공유 텍스처는 모든 연결 부위에 영향을 줍니다. 더 작은 상한이 우선하며 원본 유지는 데이터를 그대로 둡니다.
+GuideSets	预览、换装与预设	Previews, outfits and presets	プレビュー・衣装・プリセット	미리보기, 의상 및 프리셋
+GuideSetsBody	双击原卡贴图可放大或查看 Alpha 通道。选择换装组只会筛选列表。点击「仅压缩本组」并确认后才会设置规则，跨组共享的贴图会保留。压缩预设页可将当前设置和单图规则另存为 JSON，打开文件后先核对匹配结果，再应用到队列和当前卡。	Double-click a texture for zoom and alpha. Group filters only change the view. Compressing one group preserves shared textures. Review preset matches before applying.	ダブルクリックで拡大・アルファを確認します。グループ選択だけでは処理は変わりません。グループ限定時は共有分を保持します。適用前にプリセットの一致を確認してください。	더블클릭하여 확대와 알파를 확인하세요. 그룹 필터는 표시만 바꿉니다. 한 그룹만 압축하면 공유 항목은 보존됩니다. 적용 전에 프리셋 일치 결과를 확인하세요.
+GuideOutput	检查输出与画质	Review the output	出力と画質を確認	출력 및 화질 확인
+GuideOutputBody	新卡默认放在原卡旁的 KoiTexture-Output 目录，遇到同名文件会自动编号。双击已压缩的队列行可查看贴图明细，再双击贴图检查颜色、透明度和差异。工具箱中的画质对照可手动选择两张卡。	New cards go to KoiTexture-Output beside the originals. Duplicate names get a number. Double-click a finished card, then a texture to compare color, alpha and differences.	元カードの横の KoiTexture-Output に保存し、同名なら連番にします。圧縮済みカードとテクスチャを順にダブルクリックして比較できます。	원본 옆 KoiTexture-Output에 저장하고 이름이 겹치면 번호를 붙입니다. 압축 카드와 텍스처를 차례로 더블클릭하여 비교하세요.
+GuideBatch	批量导出、移除和修复	Export, remove and repair	一括抽出・削除・修復	일괄 추출, 제거 및 복구
+GuideBatchBody	在贴图管理中按住 Ctrl 或 Shift 多选，也可全选筛选结果。导出会创建新文件夹。移除只作用于另存的副本。工具箱中的检查与修复只检查勾选项，仅对符合条件的服装卡提供长度修复副本。	Use Ctrl or Shift to select textures. Export creates a folder. Removal affects a new copy only. Check and repair can correct an oversized length field in eligible outfit cards.	Ctrl または Shift で複数選択し、新しいフォルダーに抽出します。削除はコピーのみです。検査と修復では対象衣装の過大な長さ情報を修正できます。	Ctrl 또는 Shift로 여러 항목을 선택하세요. 새 폴더로 추출하고 사본에서만 제거합니다. 검사 및 복구는 의상 카드의 과도한 길이 값을 수정합니다.
+SaveSettings	保存当前设置	Save settings	設定を保存	설정 저장
+IncludeRules	包含当前卡的单图规则	Include this card’s texture rules	このカードの個別ルールを含める	현재 카드의 개별 규칙 포함
+Privacy	只保存压缩设置和规则指纹，不含原卡路径、图片或输出目录。	Stores settings and rule fingerprints only. No paths or images.	設定とルールの指紋のみ保存。パスや画像は含みません。	설정과 규칙 지문만 저장합니다. 경로와 이미지는 제외합니다.
+SavePreset	另存为 JSON 预设	Save JSON preset	JSON で保存	JSON 프리셋 저장
+Matching	规则如何匹配	How matching works	照合方法	일치 방식
+MatchingBody	同类卡片按分组、部位、材质和属性匹配。缺少材质信息时还要核对原始贴图内容。编号相同不会直接套用。	Checks card type, group, part, material and property. Missing materials require identical texture data. ID alone is insufficient.	種類、グループ、部位、材質と属性で照合します。材質がなければ画像データも確認し、ID だけでは適用しません。	카드 유형, 그룹, 부위, 재질, 속성을 확인합니다. 재질이 없으면 이미지도 비교하며 ID만으로 적용하지 않습니다.
+MatchingConflicts	无法匹配或有冲突的规则会跳过。可导入旧 JSON 和 PNG 预设，核对后再应用。	Conflicting or unmatched rules are skipped. Review older PNG and JSON presets before applying.	不一致や競合は除外します。旧 PNG・JSON は確認後に適用してください。	충돌하거나 일치하지 않는 규칙은 건너뜁니다. 이전 형식을 확인 후 적용하세요.
+OpenPreset	打开预设…	Open preset…	開く…	프리셋 열기…
+Current	当前卡片	Current card	対象カード	현재 카드
+Apply	应用所选设置	Apply	適用	적용
+UseSettings	全局设置应用于整个队列	Apply settings to the queue	設定を一覧全体に適用	목록에 설정 적용
+UseRules	合并匹配的规则到当前卡，覆盖对应项	Merge rules into this card, replacing matches	一致したルールをこのカードに上書き	일치하는 규칙을 현재 카드에 덮어쓰기
+Source	来源	Source	元	원본
+Target	目标 ID	Target ID	対象 ID	대상 ID
+MethodRule	处理方式	Action	処理	처리
+Part	目标部位	Target part	対象部位	대상 부위
+SourceTextures	原卡贴图	Textures	元の画像	원본 텍스처
+OnlyGroup	仅压缩本组	This group only	この組だけ圧縮	이 그룹만 압축
+GroupHint	只处理本组独有的贴图，跨组共享的贴图原样保留	Keep textures shared by multiple groups	他の組と共有する画像を保持	여러 그룹이 공유하는 텍스처는 보존
+Group	角色分组	Group	グループ	그룹
+ByKind	按贴图类型筛选	Filter by texture type	種類で絞り込む	텍스처 종류 필터
+ByText	搜索 TexID、材质属性、部位或格式	Search by TexID, property, part or format	TexID・属性・部位・形式で検索	TexID, 속성, 부위 또는 형식 검색
+TextureSearch	TexID / 属性 / 格式	TexID / property	TexID / 属性	TexID / 속성
+Custom	仅自定义	Custom	変更分	사용자 지정
+ResetFilter	清除筛选	Reset	リセット	초기화
+SelectTip	全选当前筛选结果，也可以使用 Ctrl 或 Shift 多选	Select all matches, or use Ctrl or Shift	表示中を全選択、Ctrl・Shift で複数選択	결과 전체 선택 또는 Ctrl, Shift로 다중 선택
+Export	导出选中	Export	抽出	추출
+RemoveCopy	从副本移除…	Remove from copy…	コピーから削除…	사본에서 제거…
+Thumb	缩略图	Preview	画像	미리보기
+Texture	贴图	Texture	種類	텍스처
+Parts	部位与属性	Parts & properties	部位と属性	부위 및 속성
+SizeFormat	原尺寸 / 格式	Size / type	寸法 / 形式	크기 / 형식
+Size	体积	Size	容量	크기
+Rule	处理规则	Rule	ルール	규칙
+Undo	撤销	Undo	元に戻す	실행 취소
+UndoTip	撤销本卡上一步规则修改	Undo this card’s last rule edit	このカードの前の変更を戻す	현재 카드의 마지막 규칙 변경 취소
+ExportOne	导出原图	Export	抽出	추출
+ExportOneTip	将选中贴图按原始字节导出到新文件	Save the original texture to a new file	元データを別ファイルに保存	원본을 새 파일로 저장
+RuleTitle	贴图规则	Rules	設定	규칙
+ClearRules	清除本卡全部规则	Clear all rules on this card	このカードの設定を全解除	카드의 규칙 모두 지우기
+OpenImage	查看原图 · 滚轮缩放 / 拖动平移 / Alpha 通道	Zoom, pan and inspect alpha	拡大・移動・アルファ確認	확대, 이동 및 알파 확인
+NoThumb	暂无缩略图	No preview	プレビューなし	미리보기 없음
+Large	查看大图  ↗	View  ↗	拡大  ↗	확대  ↗
+Shared	共享贴图会同时影响以上所有部位。	Shared across all listed parts.	表示中のすべての部位に影響します。	표시된 모든 부위에 영향을 줍니다.
+Limit	长边上限	Max edge	長辺上限	긴 변 상한
+ApplyOne	应用到当前贴图	Apply to this texture	この画像に適用	현재 텍스처에 적용
+Original	原图	Original	元画像	원본
+Pan	滚轮缩放    ·    按住左键拖动    ·    Esc 关闭	Scroll to zoom · Drag to pan · Esc to close	ホイールで拡大 · ドラッグで移動 · Esc で閉じる	휠 확대 · 드래그 이동 · Esc 닫기
+Loading	正在读取原卡贴图…	Loading texture…	テクスチャ読込中…	텍스처 불러오는 중…
+Reading	正在读取…	Reading…	読込中…	읽는 중…
+Finishing	正在汇总…	Finalizing…	集計中…	마무리 중…
+Textures	贴图 {0}/{1}	Textures {0}/{1}	画像 {0}/{1}	텍스처 {0}/{1}
+NoCover	无法显示封面	Cover unavailable	画像なし	표지 없음
+PickCards	请先勾选卡片	Select cards first	カードを選択	카드를 선택하세요
+InvalidBatch	请添加有效卡片	Add a valid card	有効なカードを追加	유효한 카드 추가
+StartN	开始压缩  ·  {0} 张	Compress  ·  {0}	圧縮開始  ·  {0} 枚	압축 시작  ·  {0}장
+Scope	已选 {0}/{1} · {2}	{0}/{1} selected · {2}	選択 {0}/{1} · {2}	선택 {0}/{1} · {2}
+Start	开始压缩	Compress	圧縮開始	압축 시작
+Dark	深色模式	Dark	ダーク	다크
+Light	浅色模式	Light	ライト	라이트
+Estimated	预计总量	Estimated total	予想合計	예상 합계
+Partial	仅成功的 {0} 张	{0} successful only	成功した {0} 枚のみ	성공한 {0}장만
+OutputPath	原卡旁的 KoiTexture-Output	KoiTexture-Output beside originals	元カード横の KoiTexture-Output	원본 옆의 KoiTexture-Output
+RecoverN	上次还有 {0} 张卡片未完成	{0} unfinished cards from last time	前回未完了のカード {0} 枚	이전 미완료 카드 {0}장
+AutoSize	逐图自动选择	Automatic	自動選択	자동 선택
+CustomLabel	已自定义	Custom	カスタム	사용자 지정
+Stopped	已停止压缩	Compression stopped	圧縮を中止	압축 중지됨
+Finished	压缩完成	Compression complete	圧縮完了	압축 완료
+PartialRun	部分卡片未完成	Some cards failed	一部未完了	일부 카드 실패
+Failed	未能压缩卡片	No cards compressed	圧縮できませんでした	압축 실패
+Counts	成功 {0} 张   ·   失败 {1} 张	{0} saved   ·   {1} failed	成功 {0} 枚   ·   失敗 {1} 枚	성공 {0}장   ·   실패 {1}장
+Remaining	   ·   未完成 {0} 张	   ·   {0} unfinished	   ·   未完了 {0} 枚	   ·   미완료 {0}장
+Unchanged	体积未变	Same size	変化なし	크기 동일
+Larger	增加	Larger by	増加	증가
+Smaller	减少	Smaller by	削減	감소
+SafeReport	只统计本次成功的卡片。原文件已保留。	Successful cards only. Originals kept.	成功分のみ集計。元のカードは保持されます。	성공한 카드만 집계합니다. 원본은 보존됩니다.
+NoOutput	原文件保持不变。选中卡片可查看具体原因。	Originals kept. Select a card for details.	元のカードは保持されます。カードを選択して詳細を確認してください。	원본은 보존됩니다. 카드를 선택해 원인을 확인하세요.
+Folders	 新卡分布在 {0} 个文件夹中，选中卡片可打开对应位置。	 Outputs are in {0} folders. Select a card to open its folder.	 保存先は {0} 箇所です。カードを選択して開けます。	 결과가 폴더 {0}개에 있습니다. 카드를 선택해 위치를 여세요.
+OpenOne	打开所选卡片的文件夹	Open selected folder	選択した保存先を開く	선택한 폴더 열기
+OpenOutput	打开输出文件夹	Open output folder	保存先を開く	출력 폴더 열기
+TooBig	文件过大	Too large	容量超過	너무 큼
+Plain	普通图片	Image	一般画像	일반 이미지
+Unknown	无法识别	Unknown	認識不可	인식 불가
+Unverified	待识别	Unverified	未確認	미확인
+Repairable	可修复	Repairable	修復可能	복구 가능
+Invalid	无法压缩	Invalid	圧縮不可	압축 불가
+Waiting	等待中	Queued	待機中	대기 중
+Idle	待处理	Pending	未処理	대기
+NotRun	未处理	Skipped	未実行	미처리
+DoneCard	已压缩	Saved	圧縮済み	압축됨
+EstimatedCard	已试算	Estimated	試算済み	예측됨
+Checked	已检查	Checked	検査済み	검사됨
+Checking	检查中	Checking	検査中	검사 중
+Estimating	试算中	Estimating	試算中	예측 중
+Encoding	压缩中	Encoding	圧縮中	압축 중
+FailedCard	压缩失败	Failed	圧縮失敗	압축 실패
+CheckFailed	检查失败	Failed	検査失敗	검사 실패
+PreviewFailed	试算失败	Failed	試算失敗	예측 실패
+Cancelled	已取消	Canceled	中止済み	취소됨
+SavedCopy	已另存	Saved	保存済み	저장됨
+SavedPct	省 {0}	Save {0}	削減 {0}	절약 {0}
+GrewPct	增 {0}	+{0}	増加 {0}	증가 {0}
+Same	持平	Same	同じ	동일
+ReadingCards	正在查找卡片…	Finding cards…	カードを検索中…	카드 검색 중…
+Adding	正在添加卡片…	Adding cards…	追加中…	추가 중…
+CancelledRun	已取消，已完成的结果已保留	Canceled. Completed files kept.	中止しました。完了分は保存済みです。	취소되었습니다. 완료된 파일은 유지됩니다.
+Cancelling	正在取消，请等待当前操作结束…	Stopping after current work…	中止しています…	취소하는 중…
+QueueClear	已清空队列	Queue cleared	一覧をクリアしました	목록을 비웠습니다
+QueueRemoved	已移除选中项	Removed from queue	一覧から外しました	목록에서 제외했습니다
+NoNew	未找到新的卡片，已跳过重复项和输出目录	No new cards. Duplicate paths and output folders skipped.	新規カードなし。重複と出力先は除外しました。	새 카드가 없습니다. 중복과 출력 폴더는 건너뜁니다.
+IssuesN	有 {0} 张无法压缩，选中卡片可查看原因	{0} invalid cards. Select one for details.	圧縮不可 {0} 枚。選択して詳細を確認。	압축 불가 {0}장. 선택하여 원인을 확인하세요.
+ActionCounts	{0}完成 · 成功 {1} 张，失败 {2} 张	{0} · {1} succeeded, {2} failed	{0}完了 · 成功 {1} 枚、失敗 {2} 枚	{0} 완료 · 성공 {1}장, 실패 {2}장
+CheckCounts	检查完成 · 正常 {0} 张，需处理 {1} 张	Check complete · {0} OK, {1} need attention	検査完了 · 正常 {0} 枚、要確認 {1} 枚	검사 완료 · 정상 {0}장, 확인 필요 {1}장
+CompressVerb	压缩	Compression	圧縮	압축
+CheckVerb	检查	Check	検査	검사
+EstimateVerb	试算	Estimate	試算	예측
+NoData	图片中没有卡片数据。请使用原始 PNG 卡片，避免聊天软件转码。	No card data. Use the original PNG without image conversion.	カード情報がありません。変換前の PNG を選んでください。	카드 데이터가 없습니다. 변환되지 않은 원본 PNG를 사용하세요.
+BadData	图片不完整或格式有误，请重新获取原始 PNG 卡片。	Invalid image. Use an intact PNG card.	画像が不正です。元の PNG を使用してください。	이미지 오류입니다. 원본 PNG 카드를 사용하세요.
+AllParts	全部部位	All parts	全部位	모든 부위
+AllKinds	全部类型	All types	全種類	모든 종류
+AllGroups	全部分组	All groups	全グループ	모든 그룹
+Body	角色本体	Body	本体	본체
+Auto	自动	Auto	自動	자동
+Automatic	自动选择格式	Auto format	形式を自動選択	형식 자동 선택
+UsePng	使用 PNG	Use PNG	PNG を使用	PNG 사용
+Keep	原样保留	Keep original	元のまま	원본 유지
+Follow	跟随全局	Inherit	全体に従う	전체 설정
+ApplyFiltered	应用到筛选结果（{0} 张）	Apply to matches ({0})	対象 {0} 枚に適用	검색 결과에 적용 ({0})
+Shown	显示 {0} / {1} 张   ·   {2}	{0} / {1}   ·   {2}	表示 {0} / {1}   ·   {2}	표시 {0} / {1}   ·   {2}
+Overrides	本卡自定义 {0} 张	{0} custom	個別設定 {0} 枚	사용자 지정 {0}장
+MainTex	主贴图	Color	カラー	색상
+Normal	法线贴图	Normal	法線	노멀
+Mask	遮罩	Mask	マスク	마스크
+MissingPreset	尚未打开预设	No preset open	プリセットなし	프리셋 없음
+OpenHint	可先保存当前设置，也可以打开 JSON 或 PNG 预设。	Save settings or open a JSON or PNG preset.	設定を保存するか JSON・PNG を開いてください。	설정을 저장하거나 JSON 또는 PNG 프리셋을 여세요.
+EmptyPreset	打开预设后，在这里核对贴图匹配情况。	Open a preset to review matches.	開いた後に一致を確認できます。	프리셋을 열어 일치 결과를 확인하세요.
+NoRules	没有单图规则	No individual rules	個別設定なし	개별 규칙 없음
+SettingOnly	此预设只包含全局压缩设置。	Settings only.	全体設定のみ。	전체 설정만 있습니다.
+SameContent	内容一致	Identical	内容一致	내용 일치
+Matched	已匹配	Matched	一致	일치
+NoMatch	无匹配	No match	該当なし	일치 없음
+BindingMatch	绑定一致	Same binding	参照一致	참조 일치
+Unsupported	不支持该规则	Unsupported	非対応	미지원
+NoTextures	没有符合筛选条件的贴图	No matching textures	該当なし	결과 없음
+SelectFirst	请先在压缩队列中添加并选择卡片	Add and select a card first	カードを追加・選択してください	카드를 먼저 추가하고 선택하세요
+NoPreset	请先选择有贴图的卡片并等待读取，或取消勾选合并规则。	Select a card with textures or disable rule merging.	カードを選択するかルール適用を解除してください。	카드를 선택하거나 규칙 병합을 해제하세요.
+PresetCounts	共 {0} 条   ·   匹配 {1} 条   ·   跳过 {2} 条	{0} rules   ·   {1} matched   ·   {2} skipped	全 {0} 件   ·   一致 {1} 件   ·   除外 {2} 件	전체 {0}개   ·   일치 {1}개   ·   제외 {2}개
+OwnActive	独占保护	Exclusive detail	専用保護	단독 보호
+AutoDetail	逐图自动	Automatic	自動	자동
+NoResize	保持原始字节，跳过压缩和所有尺寸上限。	Keep original bytes. Ignore size limits.	元データを保持し、上限を無視します。	원본을 유지하며 크기 제한을 무시합니다.
+PngDetail	PNG 保留透明度，文件可能增大。HDR 保持原格式。	PNG preserves alpha but may be larger. HDR stays HDR.	透明度を保持します。HDR は元形式のままです。	PNG는 알파를 보존합니다. HDR은 그대로 둡니다.
+LimitDetail	单图上限与全局上限同时启用时，取较小值。	The lower of the two limits applies.	小さい方の上限が優先されます。	더 작은 상한을 적용합니다.
+HiddenN	还有 {0} 张已勾选的隐藏卡片会处理	{0} hidden cards also checked	非表示の {0} 枚も処理します	숨겨진 {0}장도 처리됩니다
+RetryN	重试未完成项  ·  {0} 张	Retry unfinished  ·  {0}	未完了の {0} 枚を再試行	미완료 {0}장 재시도
+Recheck	，请重新试算以查看总量	 · Run the estimate again	 · 再度試算してください	 · 다시 예측하세요
+SourceChanged	原卡已变更或移走，请从队列移除后重新添加。	Source moved or changed. Remove it and add it again.	元ファイルが変更または移動されました。一覧から削除して追加し直してください。	원본이 변경되었거나 이동했습니다. 목록에서 제거한 후 다시 추가하세요.
+PickInputs	添加服装卡或角色卡	Add outfit or character cards	衣装・キャラカードを追加	의상 또는 캐릭터 카드 추가
+PngFiles	PNG 卡片 (*.png)	PNG cards (*.png)	PNG カード (*.png)	PNG 카드 (*.png)
+PickOutput	选择输出目录	Choose output folder	保存先を選択	출력 폴더 선택
+PickOriginal	选择原卡	Select original card	元カードを選択	원본 카드 선택
+PickResult	选择压缩后的卡片	Select compressed card	圧縮後のカードを選択	압축된 카드 선택
+ClearConfirm	清空当前队列和单图规则，开始下一批？已保存的文件不受影响。	Clear all queued cards and texture rules to start a new batch? Saved files will be kept.	全カードとルールを一覧から削除し、次の処理を開始しますか？保存済みのファイルは残ります。	다음 작업을 위해 목록과 텍스처 규칙을 모두 지울까요? 저장된 파일은 유지됩니다.
+OutputGone	找不到输出文件，请确认新卡是否已移动。	Output file missing. Check if it was moved.	保存先にファイルがありません。移動していないか確認してください。	출력 파일을 찾을 수 없습니다. 이동했는지 확인하세요.
+OpenFailed	打开失败	Could not open	開けませんでした	열기 실패
+CancelConfirm	取消当前任务并在清理完成后关闭？	Cancel this task and close after cleanup?	処理を中止し、後処理が終わったら終了しますか？	작업을 취소하고 정리 후 종료할까요?
+TaskRunning	仍有任务运行	Task in progress	処理中	작업 진행 중
+ClearRulesConfirm	清除本卡所有贴图规则，包括被筛选隐藏的贴图？	Clear all texture rules for this card, including hidden textures?	非表示のものを含め、このカードのルールをすべて消去しますか？	숨겨진 항목을 포함하여 이 카드의 규칙을 모두 지울까요?
+ResetRules	恢复全局设置	Reset to global settings	全体設定に戻す	전체 설정으로 복원
+ReplaceRules	将「{0}」应用到本卡筛选出的 {1} 张贴图？已有规则将被替换，共享贴图的所有引用部位都会受到影响。	Apply “{0}” to {1} matching textures? This replaces existing rules and affects every part using a shared texture.	「{0}」を該当する {1} 枚に適用しますか？既存のルールを置き換え、共有先にも影響します。	필터링된 {1}개에 ‘{0}’을 적용할까요? 기존 규칙을 대체하고 공유 부위 모두에 영향을 줍니다.
+BatchTexture	批量设置贴图	Apply texture rules	一括設定	일괄 설정
+IsolateConfirm	替换本卡全部单图规则，只压缩「{0}」独有的贴图？本组独有的贴图将跟随全局设置，其他贴图和跨组共享贴图全部原样保留。可撤销这一步。	Replace all rules and compress only textures unique to “{0}” using global settings? All others stay unchanged. You can undo this.	全ルールを置き換え、「{0}」固有の画像だけを全体設定で圧縮しますか？他は共有分も含め保持します。元に戻せます。	규칙을 모두 바꾸고 ‘{0}’ 전용 텍스처만 전체 설정으로 압축할까요? 공유 항목 등 나머지는 유지하며 실행 취소할 수 있습니다.
+RemoveConfirm	从「{0}」的新副本中移除 {1} 张贴图及其引用？ TexID {2}。所有共用部位都会改变。副本从原卡生成，不应用压缩规则，原卡保持不变。	Remove {1} textures and their links from a copy of “{0}”? TexID {2}. All shared parts will change. The original is preserved. Compression rules do not apply.	「{0}」のコピーから {1} 枚と参照を削除しますか？ TexID {2}。全共有先に影響します。元のカードは保持し、圧縮ルールは適用しません。	‘{0}’ 사본에서 {1}개와 연결을 제거할까요? TexID {2}. 공유 부위가 모두 바뀝니다. 원본은 유지하고 압축 규칙은 적용하지 않습니다.
+SaveCopy	确认另存副本	Confirm new copy	コピーを確認	사본 확인
+ExportFolder	选择位置，将创建新文件夹导出原图	Choose a location for a new export folder	抽出用フォルダーの作成先を選択	내보낼 새 폴더 위치 선택
+SaveEdited	另存移除贴图后的副本	Save a copy with textures removed	削除後のコピーを保存	제거한 사본 저장
+ExportFile	导出原图到新文件	Export original texture	元画像を抽出	원본 내보내기
+PreviewError	预览失败	Preview failed	プレビュー失敗	미리보기 실패
+UiFont	Microsoft YaHei UI	Segoe UI, Microsoft YaHei UI	Yu Gothic UI, Meiryo UI, Microsoft YaHei UI	Malgun Gothic, Microsoft YaHei UI
+SaveProfileTitle	保存压缩预设	Save compression preset	圧縮設定を保存	압축 프리셋 저장
+OpenProfileTitle	选择压缩预设	Select a preset	圧縮設定を開く	프리셋 선택
+ProfileError	预设操作失败	Preset operation failed	プリセット操作失敗	프리셋 작업 실패
+PresetType	压缩预设	Compression preset	圧縮設定	압축 프리셋
+RuleNumber	{0} 张自定义	{0} custom	個別 {0} 枚	사용자 지정 {0}장
+ResultRowCount	共 {0} 张贴图   ·   调整尺寸 {1} 张   ·   {2} → {3}	{0} textures  ·  {1} resized  ·  {2} → {3}	全 {0} 枚  ·  変更 {1} 枚  ·  {2} → {3}	총 {0}장  ·  크기 변경 {1}장  ·  {2} → {3}
+DetectMesh	密集镂空	Mesh	メッシュ	그물
+DetectAlpha	透明细线	Alpha lines	透明細線	투명 선
+DetectInk	明暗细线	Fine lines	細線	가는 선
+KindHeight	高度/视差	Height	高さ・視差	높이
+KindEmission	发光	Emission	発光	발광
+KindReflection	反射	Reflection	反射	반사
+KindMatCap	材质球	MatCap	MatCap	MatCap
+KindHighlight	高光色	Highlights	ハイライト	하이라이트
+KindOther	其它/未分类	Other	その他	기타
+DecodeFail	解码失败，保留原图	Decode failed, original kept	読込失敗、元データ保持	디코딩 실패, 원본 유지
+BadFormat	不支持的格式	Unsupported format	非対応形式	지원하지 않는 형식
+FirstChoice	预算分配后保留初选	Initial size fits budget	予算内の初期サイズ	예산 내 초기 크기
+LargeChoice	采用较大候选	Larger size	大きい候補を採用	큰 크기 선택
+MiddleChoice	采用中间尺寸	Intermediate size	中間サイズ	중간 크기 선택
+RejectEncoding	编码后收益不足	Insufficient gain after encoding	圧縮効果が不十分	인코딩 이득 부족
+SourcePixels	保留源像素	Original pixels	元の画素を保持	원본 픽셀 유지
+KeepRule	按规则保留	Kept by rule	ルールで保持	규칙에 따라 유지
+SourceData	沿用原数据	Original data	元データ保持	원본 데이터
+ManualLimit	达到手动上限	Manual limit reached	手動上限に到達	수동 제한 도달
+SameResolution	原尺寸重编码	Re-encoded at original size	元の解像度で再圧縮	원본 크기로 재인코딩
+SkipLimit	逐张保留原始字节（豁免上限）	Keep original bytes, ignore limits	元のバイトを保持、上限なし	원본 유지, 제한 제외
+KeepHdr	保留 HDR	Keep HDR	HDR 保持	HDR 유지
+SpecialFormat	逐张{0}{1} · {2}	Override {0}{1} · {2}	個別 {0}{1} · {2}	개별 {0}{1} · {2}

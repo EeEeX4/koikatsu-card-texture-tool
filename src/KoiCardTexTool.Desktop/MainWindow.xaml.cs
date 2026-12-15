@@ -19,6 +19,16 @@ public partial class MainWindow : Window
     public MainWindow(string[] paths, string sessionFile = null)
     {
         InitializeComponent();
+        if (sessionFile != null)
+            languageFile = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sessionFile)), "language.txt");
+        int language = 0;
+        try
+        {
+            if (File.Exists(languageFile)) int.TryParse(File.ReadAllText(languageFile), out language);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        LanguagePicker.SelectedIndex = language is >= 0 and <= 3 ? language : 0;
+        initialized = true;
         SetTheme(LoadTheme());
         if (sessionFile != null)
         {
@@ -39,6 +49,28 @@ public partial class MainWindow : Window
         if (paths.Length > 0) Loaded += async (_, _) => await model.ImportAsync(paths);
     }
 
+    readonly string languageFile;
+    bool initialized;
+    void SwitchLanguage(object sender, SelectionChangedEventArgs e)
+    {
+        int index = ((ComboBox)sender).SelectedIndex;
+        if (index is < 0 or > 3) return;
+        Texts.Set(index);
+        model.LanguageChanged();
+        if (!initialized) return;
+        ThemeSwitch.Content = Texts.Get(dark ? "Light" : "Dark");
+        if (languageFile == null) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(languageFile));
+            File.WriteAllText(languageFile, index.ToString());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            model.Inform(error.Message);
+        }
+    }
+
     bool dark;
     static readonly string ThemePreference = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData), "KoiCardTexTool", "desktop-theme.txt");
@@ -54,7 +86,7 @@ public partial class MainWindow : Window
     {
         dark = enabled;
         DesktopTheme.Apply(this, dark);
-        ThemeSwitch.Content = dark ? "浅色模式" : "深色模式";
+        ThemeSwitch.Content = Texts.Get(dark ? "Light" : "Dark");
         foreach (Window window in OwnedWindows)
             if (window is CompareWindow) DesktopTheme.Apply(window, dark);
     }
@@ -75,19 +107,19 @@ public partial class MainWindow : Window
 
     static OpenFileDialog Picker(string title) => new()
     {
-        Title = title, Filter = "PNG 卡片 (*.png)|*.png", CheckFileExists = true
+        Title = title, Filter = Texts.Get("PngFiles") + "|*.png", CheckFileExists = true
     };
 
     async void AddFiles(object sender, RoutedEventArgs e)
     {
-        var picker = Picker("添加服装卡或角色卡");
+        var picker = Picker(Texts.Get("PickInputs"));
         picker.Multiselect = true;
         if (picker.ShowDialog(this) == true) await model.ImportAsync(picker.FileNames);
     }
 
     async void AddFolder(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFolderDialog { Title = "添加文件夹", Multiselect = true };
+        var picker = new OpenFolderDialog { Title = Texts.Get("AddFolder"), Multiselect = true };
         if (picker.ShowDialog(this) == true) await model.ImportAsync(picker.FolderNames);
     }
 
@@ -108,7 +140,7 @@ public partial class MainWindow : Window
 
     void ChooseOutput(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFolderDialog { Title = "选择输出目录" };
+        var picker = new OpenFolderDialog { Title = Texts.Get("PickOutput") };
         if (picker.ShowDialog(this) == true) model.OutputDirectory = picker.FolderName;
     }
 
@@ -137,7 +169,7 @@ public partial class MainWindow : Window
         if (model.Selected is not { CanRepair: true } card || model.IsBusy) return;
         var dialog = new SaveFileDialog
         {
-            Title = "另存修复副本", Filter = "PNG 卡片 (*.png)|*.png", DefaultExt = ".png",
+            Title = Texts.Get("RepairCopy"), Filter = Texts.Get("PngFiles") + "|*.png", DefaultExt = ".png",
             FileName = Path.GetFileNameWithoutExtension(card.Name) + "_repaired.png", OverwritePrompt = false
         };
         if (dialog.ShowDialog(this) == true) await model.RepairAsync(card, dialog.FileName);
@@ -146,8 +178,8 @@ public partial class MainWindow : Window
     void Resume(object sender, RoutedEventArgs e) => model.DismissReport();
     void NextBatch(object sender, RoutedEventArgs e)
     {
-        if (model.Cards.Count > 0 && MessageBox.Show(this, "清空当前队列和单图规则，开始下一批？已保存的文件不受影响。",
-            "开始下一批", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+        if (model.Cards.Count > 0 && MessageBox.Show(this, Texts.Get("ClearConfirm"),
+            Texts.Get("NextBatch"), MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
             model.ClearCommand.Execute(null);
     }
 
@@ -168,6 +200,25 @@ public partial class MainWindow : Window
 
     void Manage(object sender, RoutedEventArgs e) => EditorPage.IsSelected = true;
 
+    void FocusCard(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource == sender && e.AddedItems.Count == 1 && e.AddedItems[0] is CardItem card)
+            model.Selected = card;
+    }
+    void ToggleGallery(object sender, RoutedEventArgs e) => model.Gallery = !model.Gallery;
+    void PrevTiles(object sender, RoutedEventArgs e) => model.MovePage(-1);
+    void NextTiles(object sender, RoutedEventArgs e) => model.MovePage(1);
+    void ClearSearch(object sender, RoutedEventArgs e) => model.Search = "";
+    void ToggleAll(object sender, RoutedEventArgs e) => model.MarkCards(false);
+    void OnlyMatches(object sender, RoutedEventArgs e) => model.MarkCards(true);
+    void OpenCover(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Image { DataContext: CardItem card } || model.Matches.Length == 0) return;
+        e.Handled = true;
+        model.Selected = card;
+        new CoverWindow(model.Matches, card) { Owner = this }.ShowDialog();
+    }
+
     void RowDetails(object sender, MouseButtonEventArgs e)
     {
         if (ItemsControl.ContainerFromElement(Queue, e.OriginalSource as DependencyObject) is DataGridRow)
@@ -179,9 +230,9 @@ public partial class MainWindow : Window
 
     void CompareFiles(object sender, RoutedEventArgs e)
     {
-        var left = Picker("选择原卡");
+        var left = Picker(Texts.Get("PickOriginal"));
         if (left.ShowDialog(this) != true) return;
-        var right = Picker("选择压缩后的卡片");
+        var right = Picker(Texts.Get("PickResult"));
         if (right.ShowDialog(this) == true) Compare(left.FileName, right.FileName);
     }
 
@@ -207,28 +258,27 @@ public partial class MainWindow : Window
 
     void Reveal(object sender, RoutedEventArgs e)
     {
-        if (model.Selected is not { } card) return;
-        if (!File.Exists(card.Output))
+        string path = model.RevealPath;
+        if (!File.Exists(path))
         {
-            MessageBox.Show(this, "找不到输出文件，请确认新卡是否已移动。", "打开输出文件夹");
+            MessageBox.Show(this, Texts.Get("OutputGone"), Texts.Get("OpenOutput"));
             return;
         }
-        var path = card.Output;
         Launch(new ProcessStartInfo(Path.GetDirectoryName(path)) { UseShellExecute = true });
     }
 
     void Launch(ProcessStartInfo start)
     {
         try { Process.Start(start)?.Dispose(); }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "打开失败"); }
+        catch (Exception error) { MessageBox.Show(this, error.Message, Texts.Get("OpenFailed")); }
     }
 
     void BeforeClose(object sender, CancelEventArgs e)
     {
         if (!model.IsBusy) return;
         e.Cancel = true;
-        if (closeRequested || MessageBox.Show(this, "取消当前任务并在清理完成后关闭？",
-            "仍有任务运行", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (closeRequested || MessageBox.Show(this, Texts.Get("CancelConfirm"),
+            Texts.Get("TaskRunning"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         closeRequested = true;
         if (!model.IsBusy) Dispatcher.InvokeAsync(Close);
         else model.CancelCommand.Execute(null);

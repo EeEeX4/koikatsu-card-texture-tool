@@ -1,0 +1,24 @@
+<Window x:Class="KoiCardTexTool.Desktop.CoverWindow" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:tr="clr-namespace:KoiCardTexTool.Desktop"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="690" Height="810" MinWidth="390" MinHeight="380" WindowStartupLocation="CenterOwner"
+    Background="#122421" Foreground="White" FontFamily="{tr:Loc UiFont}" FontSize="14"
+    PreviewKeyDown="OnKey" Loaded="Opened" Closed="OnClosed" Title="{tr:Loc CoverTitle}">
+    <Window.Resources><ResourceDictionary Source="Palette.xaml"/></Window.Resources>
+    <DockPanel Margin="18">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock x:Name="Position" DockPanel.Dock="Right" Foreground="#80E6C8" Margin="12,0,0,0"/>
+            <TextBlock x:Name="FileName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <Button x:Name="Earlier" Content="{tr:Loc Previous}" Click="Back" DockPanel.Dock="Left"/>
+            <Button x:Name="Later" Content="{tr:Loc Next}" Click="Next" DockPanel.Dock="Right"/>
+            <TextBlock Text="←  →    ·    Esc" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#B7D5CF"/>
+        </DockPanel>
+        <Grid>
+            <TextBlock x:Name="Loading" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            <Image x:Name="Picture" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+        </Grid>
+    </DockPanel>
+</Window>

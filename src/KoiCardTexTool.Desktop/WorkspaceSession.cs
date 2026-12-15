@@ -58,7 +58,8 @@ internal sealed class WorkspaceSession
         model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(model.RememberQueue) && !model.RememberQueue) Discard();
-            else if (e.PropertyName is not (nameof(model.Status) or nameof(model.ShowStatus)) && !timer.IsEnabled)
+            else if (e.PropertyName is not (nameof(model.Status) or nameof(model.ShowStatus) or nameof(model.Elapsed)
+                or nameof(model.Stage) or nameof(model.Percent)) && !timer.IsEnabled)
                 timer.Start();
         };
     }
@@ -92,7 +93,7 @@ internal sealed class WorkspaceSession
         var settings = model.RememberSettings ? ProfileSettings.Capture(model) : null;
         // Do not drop an unanswered recovery prompt when the app opens with new files.
         var pending = model.RememberQueue
-            ? model.Cards.Where(c => c.Output.Length == 0 && c.Problem.Length == 0)
+            ? model.Cards.Where(c => c.Marked && c.Output.Length == 0 && c.Problem.Length == 0)
                 .Select(c => new PendingCard(c.Path, c.Bytes, c.Modified, new(c.Rules)))
                 .Concat(waiting.ExceptBy(model.Cards.Select(c => c.Path), c => c.Path, StringComparer.OrdinalIgnoreCase))
                 .DistinctBy(c => c.Path, StringComparer.OrdinalIgnoreCase).ToArray()
