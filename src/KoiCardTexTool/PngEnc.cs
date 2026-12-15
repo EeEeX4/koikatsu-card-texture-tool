@@ -274,9 +274,9 @@ namespace KoiCardTexTool
         }
 
         /// <summary>自适应滤波的行并行度（KOITEX_PNG_THREADS 覆盖；KOITEX_NOPAR=1 退回单线程）。</summary>
-        public static int ParThreads = InitPar();
-        public static long ParMinBytes = 1 << 20;      // 小图并行反而亏，给个门槛
-        public static int BlockBytes = InitBlock();    // 流式打包时每块的目标字节数（块内并行，块整块压）
+        public static readonly int ParThreads = InitPar();
+        public static readonly long ParMinBytes = 1 << 20;      // 小图并行反而亏，给个门槛
+        public static readonly int BlockBytes = InitBlock();    // 流式打包时每块的目标字节数（块内并行，块整块压）
 
         /// <summary>块大小（KOITEX_PNG_BLOCK 覆盖，单位字节；设得比整幅大 = 退回"一次性压"）。</summary>
         static int InitBlock()
@@ -347,7 +347,7 @@ namespace KoiCardTexTool
                 }
                 metrics.TFilter += swF.Elapsed.TotalMilliseconds;
                 var swD = System.Diagnostics.Stopwatch.StartNew();
-                if (ds == null) ds = new DeflateStream(comp, Level(), true);
+                if (ds == null) ds = new DeflateStream(comp, Level, true);
                 ds.Write(buf, 0, n * rowLen);
                 metrics.TDeflate += swD.Elapsed.TotalMilliseconds;
                 int lim = n * rowLen;
@@ -503,7 +503,8 @@ namespace KoiCardTexTool
         /// <summary>PNG 压缩档：固定 zlib level 6（Optimal）。
         /// 曾经的「PNG 极限压缩」（level 9）已在 2.14 删除 —— 实测慢 3.3 倍只再省 2.9% 字节，
         /// 而它以"勾一下"的形式出现在界面上，用户完全看不到这个代价。</summary>
-        static CompressionLevel Level()
+        static readonly CompressionLevel Level = InitLevel();
+        static CompressionLevel InitLevel()
         {
             // 仅供回归/测量用（界面上没有入口）：KOITEX_PNG_LEVEL=fastest|optimal|smallest|none
             string e = Environment.GetEnvironmentVariable("KOITEX_PNG_LEVEL");
@@ -514,12 +515,12 @@ namespace KoiCardTexTool
         }
         /// <summary>实验项：把「每个像素 R==G==B」的贴图存成灰度 / 灰度+alpha（2 或 1 通道，无损但游戏兼容性待验证）。
         /// 界面勾选框 / 命令行 pnga=1。</summary>
-        public static bool UseGrayAlpha = true;   // 2.8 起默认开（用户实测游戏加载正常）
+        public static readonly bool UseGrayAlpha = true;   // 2.8 起默认开（用户实测游戏加载正常）
 
         static byte[] Zlib(byte[] raw)
         {
             var body = new MemoryStream();
-            using (var ds = new DeflateStream(body, Level(), true))
+            using (var ds = new DeflateStream(body, Level, true))
                 ds.Write(raw, 0, raw.Length);
             byte[] def = body.ToArray();
             var ms = new MemoryStream();

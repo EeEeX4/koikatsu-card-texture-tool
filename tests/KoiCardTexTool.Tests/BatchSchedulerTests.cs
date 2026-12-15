@@ -24,6 +24,28 @@ namespace KoiCardTexTool.Tests
         }
 
         [Fact]
+        public void ExplicitBudgetConstrainsBothSchedulingLevels()
+        {
+            var small = new WorkerBudget(16, 24L << 30, 4, 4, 4, 128);
+            Assert.Equal(128L << 20, small.Limit(long.MaxValue));
+            Assert.Equal(1, small.ForCard(100, 0).Textures);
+            int completed = 0;
+            BatchScheduler.Run(128, small, _ => typeof(BatchSchedulerTests).Assembly.Location,
+                i => Assert.Equal(i, Interlocked.Increment(ref completed) - 1), () => long.MaxValue);
+            Assert.Equal(128, completed);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ProcessingOptions(memoryMiB: 127));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ProcessingOptions(memoryMiB: 8193));
+        }
+
+        [Fact]
+        public void LargeCardsShareTheDefaultBudgetWithoutAdmittingFourAtOnce()
+        {
+            long cost = Budget.Estimate(205 << 20);
+            Assert.InRange(Budget.Limit(long.MaxValue), 2 * cost, 4 * cost - 1);
+            Assert.True(Budget.Limit(2L << 30) < cost);
+        }
+
+        [Fact]
         public void LowMemoryDrainsRunningWorkBeforeStartingNextCard()
         {
             int done = 0;

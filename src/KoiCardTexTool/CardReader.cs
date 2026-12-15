@@ -41,11 +41,11 @@ namespace KoiCardTexTool
             catch { return new byte[0]; }
         }
 
-        // ---- 卡片字节缓存：同一张卡在 扫描 / 缩略图预览 / 压缩 之间只读一次 ----
+        // ---- 卡片字节缓存：扫描、缩略图预览、压缩可复用仍在内存中的原卡 ----
         // （人物卡动辄 230~270 MB，反复读盘会明显变慢；按 路径+修改时间+长度 判定有效性）
         static string cachePath;
         static long cacheTicks, cacheLen;
-        static byte[] cacheBytes;
+        static WeakReference<byte[]> cacheBytes;
 
         static readonly object cacheLock = new();
         internal static byte[] ReadAllCached(string path)
@@ -58,14 +58,15 @@ namespace KoiCardTexTool
             try
             {
                 var fi = new FileInfo(path);
-                if (cacheBytes != null && path == cachePath && fi.LastWriteTimeUtc.Ticks == cacheTicks && fi.Length == cacheLen)
-                    return cacheBytes;
+                if (cacheBytes != null && path == cachePath && fi.LastWriteTimeUtc.Ticks == cacheTicks && fi.Length == cacheLen
+                    && cacheBytes.TryGetTarget(out var cached))
+                    return cached;
                 var b = File.ReadAllBytes(path);
                 System.Threading.Interlocked.Increment(ref TexTool.FullReads);
                 System.Threading.Interlocked.Add(ref TexTool.FullReadBytes, b.Length);
                 if (b.Length <= 400L * 1024 * 1024)          // 只缓存 400MB 以内，别把内存吃光
                 {
-                    cachePath = path; cacheTicks = fi.LastWriteTimeUtc.Ticks; cacheLen = fi.Length; cacheBytes = b;
+                    cachePath = path; cacheTicks = fi.LastWriteTimeUtc.Ticks; cacheLen = fi.Length; cacheBytes = new(b);
                 }
                 else { cacheBytes = null; }
                 return b;

@@ -37,24 +37,33 @@ internal sealed class CardItem(string path, long bytes, DateTime modified, CardC
         State is CardState.FailedCard or CardState.PreviewFailed or CardState.CheckFailed;
     public bool HasMessage => Message.Length > 0 && Message != Output;
     private bool requested;
-    private BitmapSource? cover;
+    private WeakReference<BitmapSource>? cover;
     public BitmapSource? Cover
     {
         get
         {
+            // A visible Image owns its source. Off-screen rows can decode again after collection.
+            if (cover != null && cover.TryGetTarget(out var cached)) return cached;
             if (!requested)
             {
                 requested = true;
                 _ = LoadAsync();
             }
-            return cover;
+            return null;
         }
     }
 
     async Task LoadAsync()
     {
-        cover = await info.DecodeAsync(Path);
+        var image = await info.DecodeAsync(Path);
+        if (image != null)
+        {
+            cover = new(image);
+            requested = false;
+        }
+        // Failed decodes stay marked as requested to avoid an endless binding retry.
         Notify(nameof(Cover));
+        GC.KeepAlive(image);
     }
 
     internal IReadOnlyDictionary<long, TextureOverride> Rules { get; private set; } = new Dictionary<long, TextureOverride>();

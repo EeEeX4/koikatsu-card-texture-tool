@@ -25,13 +25,13 @@ namespace KoiCardTexTool
         /// <summary>总开关（命令行 kernel=bicubic 可关）。**默认开**。
         /// 用户拿 2.10 的同分辨率测试卡进游戏实测后确认「新方案细节更好」，故设为默认：
         /// 人物卡 +0.5 MB（+2.0%）换对比度保持 +23%、光照误差 −18%；衣服卡 +0.2 MB（+0.9%）。</summary>
-        public static bool DetailMode = true;
+        public static readonly bool DetailMode = true;
         /// <summary>低分辨率域锐化强度（命令行 sharpen=，0 表示不锐化）。
         /// 0.6 是三张真实细节图上"SSIM/RMSE/对比度同时改善"的甜点；1.2 起会有 5% 像素打到饱和。</summary>
-        public static double Sharpen = 0.6;
+        public static readonly double Sharpen = 0.6;
         /// <summary>锐化强度百分比（界面上的「锐化」滑条 / 命令行 sharpenpct=）。100 = 用下面这两档基准值，
         /// 0 = 完全关闭锐化。预设里存字段 sharpenPct；老预设没有这个字段 → 100 → 行为与以前一致。</summary>
-        public static int SharpenPct = 100;
+        public static readonly int SharpenPct = 100;
 
         /// <summary>实际生效的平坦区锐化量（= Sharpen × 百分比）。</summary>
         public static double SharpenK { get { return Sharpen * SharpenPct / 100.0; } }
@@ -46,22 +46,22 @@ namespace KoiCardTexTool
         /// 于是这些掩罩降采样后只会变糊、永远等不到锐化（典型例子 alpha 方差占比 0.892）。
         /// 彩色贴图的 alpha 是"透明度渐变"，锐化它会长出硬边 → 一律不动。
         /// 命令行 alphaSharp=0 可关，KOITEX_NOALPHASHARP=1 亦可。</summary>
-        public static bool SharpAlphaData = true;
+        public static readonly bool SharpAlphaData = true;
 
         /// <summary>锐化方式：cas = 对比度自适应（默认）；edge = 边缘感知 USM；
         /// struct = 结构保留降采样（实验项 E，见 <see cref="StructGamma"/>）。</summary>
-        public static string SharpMode = "cas";
+        public static readonly string SharpMode = "cas";
 
         /// <summary>「锐化方式」是不是**用户明确选过**的。
         /// 只有明确选过（界面动过下拉框 / 命令行写过 sharpcas=）才写进预设并生效；
         /// 没选过就跟随"当前默认"—— 这样 2.15/2.16 存下的老预设（当时默认是 edge）
         /// 在 2.17 换成 cas 之后会自动跟着走，而用户真挑过的不会被悄悄改掉。</summary>
-        public static bool SharpModeExplicit = false;
+        public static readonly bool SharpModeExplicit = false;
 
         /// <summary>【实验项 E】结构保留降采样的强度 gamma（0 = 关闭，走普通面积平均）。
         /// 越大细线/蕾丝这类"少数结构"保留得越实，代价是局部亮度偏移越大。
         /// 命令行 struct=0.6；界面暂不暴露（先测清楚再决定要不要做成选项）。</summary>
-        public static double StructGamma = 0;
+        public static readonly double StructGamma = 0;
 
         /// <summary>哪些类算"数据贴图"（预研只验证了这几类；彩色贴图走另一套开关）。</summary>
         public static bool IsDataClass(string cls)
@@ -93,12 +93,12 @@ namespace KoiCardTexTool
         /// （KKCoordeF_20250126215045638 TexID 47）SSIM 也 +0.0050、边缘保持 +25.5pp，
         /// 属于"细节留得更多所以更大"，不是变差。已按实测改写。
         /// 命令行 colorarea=0 可退回旧行为（只影响彩色类，法线/掩罩/高度仍走面积平均）。</summary>
-        public static bool ColorMode = true;
+        public static readonly bool ColorMode = true;
 
         /// <summary>含真 alpha 的**彩色**贴图是否按预乘 alpha 平均（命令行 premul=0 可关）。
         /// H1b 预研实测：真实贴图边缘误差 −11.5%，透明区垃圾色最坏情况 −61%，
         /// 而且结果与"透明区填了什么颜色"完全无关。对数据贴图的 alpha（它是独立掩罩）不适用。</summary>
-        public static bool Premul = true;
+        public static readonly bool Premul = true;
 
         /// <summary>【实验项 E】结构保留降采样（structure-preserving）。
         ///
@@ -271,7 +271,7 @@ namespace KoiCardTexTool
         /// 平坦区用 Sharpen，边缘区线性过渡到 SharpenEdgeMax。
         /// 理由（离线实测）：均匀强锐化会把平坦区的插值噪声一起放大，看起来"脏"；
         /// 只在梯度大的地方加强，线条更实而平坦区保持干净。</summary>
-        public static double SharpenEdgeMax = 0;
+        public static readonly double SharpenEdgeMax = 0;
 
         /// <summary>任意倍率的面积平均（分数权重，可分离两趟）。
         /// 整数倍请用 <see cref="Area"/>（更快、整数累加更精确）；这里是给 1536 这种非整数倍用的。
@@ -393,19 +393,19 @@ namespace KoiCardTexTool
 
         /// <summary>放大用哪个核。**只读**静态：没有"按贴图指定放大核"这种需求，
         /// 所以不像锐化那样逐贴图传参（逐贴图写静态才会串味）。默认 lanczos3。</summary>
-        public static string UpKernel = "lanczos3";
+        public static readonly string UpKernel = "lanczos3";
 
         /// <summary>全局放大倍率（命令行 up=0/2/4，界面「放大」下拉）。**默认 0 = 不放大**：
         /// 这条路会让体积涨到 2.7~2.9 倍，必须是用户明确开启的。
         /// 规则链里哪一级写了明确的 Up（≥0），就以哪一级为准（单张贴图 > 按部位 > 类型表）。</summary>
-        public static int UpGlobal = 0;
+        public static readonly int UpGlobal = 0;
 
         /// <summary>放大的硬上限（像素）。不管「最大边」写多大，放大都不越过它 ——
         /// 游戏侧的尺寸上限 + "体积必须可控"的最后一道闸。默认 4096。</summary>
-        public static int UpCeiling = 4096;
+        public static readonly int UpCeiling = 4096;
 
         /// <summary>支持的放大核名（命令行 upkernel= 与界面下拉共用）。</summary>
-        public static readonly string[] UpKernels = { "lanczos3", "lanczos2", "catmull", "mitchell", "bilinear", "nearest" };
+        public static readonly System.Collections.ObjectModel.ReadOnlyCollection<string> UpKernels = Array.AsReadOnly(new[] { "lanczos3", "lanczos2", "catmull", "mitchell", "bilinear", "nearest" });
 
         public static bool IsUpKernel(string k)
         {
@@ -760,10 +760,10 @@ namespace KoiCardTexTool
         //      —— 这类图的"颗粒"里混的是压缩噪声（假细节），去掉它才是净收益。
 
         /// <summary>降噪模式：off / all / dirty（只处理块状度超阈值的源）。默认 off。</summary>
-        public static string Denoise = "off";
-        public static int DenoiseRadius = 3;
-        public static double DenoiseEps = 0.01;     // 越大越强的平滑（0.01 ≈ 局部标准差阈值 25 级）
-        public static double DirtyThreshold = 0.5;  // 源块状度阈值（干净源中位数约 0.03）
+        public static readonly string Denoise = "off";
+        public static readonly int DenoiseRadius = 3;
+        public static readonly double DenoiseEps = 0.01;     // 越大越强的平滑（0.01 ≈ 局部标准差阈值 25 级）
+        public static readonly double DirtyThreshold = 0.5;  // 源块状度阈值（干净源中位数约 0.03）
 
         /// <summary>源贴图自身的 8×8 块状度（块边界梯度 − 块内梯度）。>0.5 视为"疑似 JPEG 来源"。</summary>
         public static unsafe double Blockiness(Bitmap src)

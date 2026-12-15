@@ -79,22 +79,17 @@ namespace KoiCardTexTool.Tests
         }
 
         [Fact]
-        public void ChangedUiDefaultsOnlyApplyToNextRun()
+        public void DerivingSettingsDuringCompressionDoesNotAlterCurrentOrFutureRequests()
         {
             WriteCard();
-            int old = Resample.UpGlobal;
-            try
-            {
-                Resample.UpGlobal = 0;
-                var options = new ProcessingOptions(1, 1);
-                RepackResult Compress(ProcessingOptions settings) =>
-                    TexTool.Repack(settings, Input, Output, null, 512, "png", 90, 512, null, true,
-                                   null, null, 0, null, (done, _) => Resample.UpGlobal = 2, null);
-                Assert.Equal(0, Compress(options).NUp);
-                Assert.Equal(0, Compress(options).NUp);
-                Assert.Equal(8, Compress(new ProcessingOptions()).NUp);
-            }
-            finally { Resample.UpGlobal = old; }
+            var initial = new ProcessingOptions(1, 1);
+            var next = initial;
+            RepackResult Compress(ProcessingOptions options) =>
+                TexTool.Repack(options, Input, Output, null, 512, "png", 90, 512, null, true,
+                    null, null, 0, null, (done, _) => next = options with { UpGlobal = 2 }, null);
+            Assert.Equal(0, Compress(initial).NUp);
+            Assert.Equal(8, Compress(next).NUp);
+            Assert.Equal(0, Compress(new ProcessingOptions()).NUp);
         }
 
         [Fact]

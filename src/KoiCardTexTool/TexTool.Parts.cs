@@ -145,9 +145,8 @@ namespace KoiCardTexTool
 
         // ---- 扫描结果缓存（v2.25）：同一张卡再读一次就不用重扫 ----------------------
         // 只留最近 2 张：够覆盖"两页之间来回切"，又不会把内存吃满。
-        // 为了省内存，**只有最新那条保留 Raw**（Raw = 整张卡字节，270MB 级），
-        // 旧条目仍可用（表格、规则都在），只是预览会退回按路径读一次。
-        sealed class ScanEntry { public string Key; public PartsScan Scan; }
+        // 扫描结果包含整张原卡。允许 GC 回收，淘汰缓存时不改写调用方仍在使用的 Raw。
+        sealed class ScanEntry { public string Key; public WeakReference<PartsScan> Scan; }
         static readonly List<ScanEntry> scanCache = new List<ScanEntry>();
         static readonly object scanCacheLock = new object();
 
@@ -168,16 +167,16 @@ namespace KoiCardTexTool
             lock (scanCacheLock)
             {
                 for (int i = 0; i < scanCache.Count; i++)
-                    if (scanCache[i].Key == key && scanCache[i].Scan != null && scanCache[i].Scan.Err.Length == 0)
+                    if (scanCache[i].Key == key && scanCache[i].Scan.TryGetTarget(out var scan) && scan.Err.Length == 0)
                     {
                         var e = scanCache[i];
                         scanCache.RemoveAt(i);
                         scanCache.Insert(0, e);
                         CacheHits++;
-                        return e.Scan;
+                        return scan;
                     }
             }
-            CacheMiss++;
+            System.Threading.Interlocked.Increment(ref CacheMiss);
             var s = ScanParts(path);                    // 内部会放进缓存
             return s;
         }
@@ -189,9 +188,8 @@ namespace KoiCardTexTool
             lock (scanCacheLock)
             {
                 for (int i = 0; i < scanCache.Count; i++) if (scanCache[i].Key == key) scanCache.RemoveAt(i);
-                scanCache.Insert(0, new ScanEntry { Key = key, Scan = s });
+                scanCache.Insert(0, new ScanEntry { Key = key, Scan = new(s) });
                 while (scanCache.Count > 2) scanCache.RemoveAt(scanCache.Count - 1);
-                for (int i = 1; i < scanCache.Count; i++) if (scanCache[i].Scan != null) scanCache[i].Scan.Raw = null;
             }
         }
 

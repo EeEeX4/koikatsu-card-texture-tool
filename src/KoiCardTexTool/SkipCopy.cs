@@ -9,7 +9,7 @@ namespace KoiCardTexTool
     /// 复制出来的卡不会被压缩，体积与原来一样。</summary>
     public static class SkipCopy
     {
-        public static bool On = false;
+        public static readonly bool On = false;
         /// <summary>这次运行一共复制了几张（汇总用）。</summary>
         [ThreadStatic] public static int Count;
 

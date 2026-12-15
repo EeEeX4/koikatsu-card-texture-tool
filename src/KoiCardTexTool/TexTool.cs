@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.IO;
 
 namespace KoiCardTexTool
@@ -22,8 +23,8 @@ namespace KoiCardTexTool
         /// 只剩 42.7%，而同样这张图走无损路径能**零损失省 46%**。
         /// 打开后这类贴图改用 <see cref="ProtectOwnMax"/> 作为放宽上限（0 = 完全不降采样）。
         /// 默认开——花的是"最不该丢的那部分精度"的钱。</summary>
-        public static bool ProtectOwn = true;
-        public static int ProtectOwnMax = 4096;
+        public static readonly bool ProtectOwn = true;
+        public static readonly int ProtectOwnMax = 4096;
 
         /// <summary>【测试用】按**贴图类型**强制转 JPEG 的类型集合（命令行 `forcejpg=matcap` 或 `forcejpg=matcap,reflection`）。
         ///
@@ -34,7 +35,7 @@ namespace KoiCardTexTool
         /// 这正是上一轮 black Lunalice 凭空多出反光的原因（那条规则误伤了 5 张带真 alpha 的贴图）。
         /// 所以这里会额外统计"被强制转、但 alpha 非平坦"的张数（NForcedAlphaLost），
         /// 供判断风险面。</summary>
-        public static HashSet<string> ForceJpgClasses = new HashSet<string>();
+        public static readonly FrozenSet<string> ForceJpgClasses = FrozenSet<string>.Empty;
 
         /// <summary>【内建判据，v2.19 起默认开】matcap 类：只要"圆内几乎没有非不透明像素"，
         /// 就允许用 JPEG（命令行 `matcapjpg=0` 可关，仅供对照实验）。
@@ -52,7 +53,7 @@ namespace KoiCardTexTool
         /// 的 maintex alpha **恒等于 230**（一个像素都不例外，230/255 = 0.902），
         /// 当时按"alpha 里没有 a&lt;200 的像素 = 没有数据"放行 → 游戏内**大片半透明布料变成不透明**。
         /// 结论：**非 255 的 alpha 只要落在会被采样到的区域，就可能是真的不透明度**。</summary>
-        public static bool MatcapCircleJpeg = true;
+        public static readonly bool MatcapCircleJpeg = true;
 
         /// <summary>【仅测试】给"按类型强制转 JPEG"（`forcejpg=`）加的 alpha 闸门：
         /// 0=不加（只统计风险）、1=只转 alpha 恒为 255 的、2=matcap 圆掩罩安全规则。命令行 `forcejpgsafe=0|1|2`。
@@ -62,7 +63,7 @@ namespace KoiCardTexTool
         /// 实测：加闸门 1 之后收益**归零**（1,770,042 → 0）→
         /// 「matcap 转 JPEG 省的这点空间，全部是丢掉在用 alpha 换来的」（那个 0.49% 的版本已废弃）。
         /// 闸门 2（圆掩罩）才是留下 0.42% 的那条，已提升为内建判据（见 MatcapCircleJpeg）。</summary>
-        public static int ForceJpgAlphaLevel = 0;
+        public static readonly int ForceJpgAlphaLevel = 0;
 
         /// <summary>【测试用·已被证伪，留作反面教材】把"材质用的 shader 名里没有 alpha"的贴图强制转 JPEG。
         /// 默认关；命令行 `nonalphajpeg=1` 打开。
@@ -77,7 +78,7 @@ namespace KoiCardTexTool
         ///
         /// 因此加了第二道闸门：**只对 alpha 全为 255 的贴图**强制 JPEG（那种情况没什么可丢）。
         /// 判定：这张贴图用到的所有 shader 名都不含 "alpha" **且** alpha 平坦。</summary>
-        public static bool NonalphaJpeg = false;
+        public static readonly bool NonalphaJpeg = false;
 
         /// <summary>老签名：完全按原来的行为（类型表 + 全局 mode/max）。</summary>
         public static RepackResult Repack(string src, string dst,
@@ -146,14 +147,26 @@ namespace KoiCardTexTool
                                           Dictionary<int, Rule> slotRules, Preset preset, int charaGroupMask,
                                           Action<string> log, Action<int, int> progress, Func<bool> cancel)
         {
-            return Repack(new ProcessingOptions(), src, dst, ProcessingOptions.CopyRules(plan), maxSize,
-                mode, quality, maskSize, only == null ? null : new List<string>(only), protectAlpha,
+            return Repack(new ProcessingOptions(), src, dst, plan, maxSize, mode, quality, maskSize,
+                only, protectAlpha, slotRules, preset, charaGroupMask, log, progress, cancel);
+        }
+
+        // Explicit per-operation settings replace writes to shared switches.
+        public static RepackResult Repack(ProcessingOptions options, string src, string dst,
+                                          Dictionary<string, Rule> plan, int maxSize, string mode,
+                                          int quality, int maskSize, List<string> only, bool protectAlpha,
+                                          Dictionary<int, Rule> slotRules, Preset preset, int charaGroupMask,
+                                          Action<string> log, Action<int, int> progress, Func<bool> cancel, bool preview = false)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+            return RepackPrepared(options, src, dst, ProcessingOptions.CopyRules(plan), maxSize, mode, quality,
+                maskSize, only == null ? null : new List<string>(only), protectAlpha,
                 ProcessingOptions.CopyRules(slotRules), ProcessingOptions.CopyPreset(preset),
-                charaGroupMask, log, progress, cancel);
+                charaGroupMask, log, progress, cancel, preview);
         }
 
         // The caller owns these frozen rules and settings for the full run.
-        internal static RepackResult Repack(ProcessingOptions options, string src, string dst,
+        internal static RepackResult RepackPrepared(ProcessingOptions options, string src, string dst,
                                           Dictionary<string, Rule> plan, int maxSize, string mode,
                                           int quality, int maskSize, List<string> only, bool protectAlpha,
                                           Dictionary<int, Rule> slotRules, Preset preset, int charaGroupMask,

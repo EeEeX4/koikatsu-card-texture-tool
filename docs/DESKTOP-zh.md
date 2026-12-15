@@ -1,4 +1,4 @@
-# KoiCardTexTool 2.0 预览版 8
+# KoiCardTexTool 2.0 预览版 9
 
 ## 开始使用
 
@@ -95,6 +95,16 @@
 .\KoiCardTexTool.Desktop.exe check "卡片.png"
 ```
 
+批量压缩时，先用默认内存预算即可。电脑还要同时运行 Studio 时，可用下面的命令降低并发占用。
+
+~~~powershell
+.\KoiCardTexTool.Desktop.exe batch "原卡目录" "输出目录" 1024 auto 90 1024 adaptive=balanced jobs=4 texjobs=4 memorymb=3072
+~~~
+
+- `jobs` 限制同时处理的卡片数，`texjobs` 限制每张卡同时处理的贴图数。
+- `memorymb` 只适用于 `batch`，单位为 MiB，范围为 128 至 8192。多卡并发默认最多分配 5632 MiB 的估算预算，调度时还会根据可用内存收紧。单张卡即使超过预算也会继续处理，解码和运行时开销可能使进程实际占用超过设定值。
+- 命令行入口负责分派，`Cli/` 下的处理器分别负责卡片检查、文件操作、预设、图片诊断、单卡和批量压缩。各次调用独立保存参数和日志。
+
 ## 从源码构建
 
 在 Windows 仓库根目录使用 .NET 10 SDK 和 PowerShell 7。运行 tools/selftest.ps1 可一次执行核心和桌面测试。
@@ -118,4 +128,6 @@ WPF 的 WorkspaceViewModel 管理队列与异步命令，CardItem 记录卡片�
 3. `TextureRules` 确定每张贴图的规则，`TextureScheduler` 调度并发编码。均衡档仍由 `TextureBudget` 分配预算。`RepackDiagnostics` 按原字典顺序汇总明细。
 4. `CardOutput.FinishRepack` 生成写出计划并调用 `TextureVerifier` 校验贴图。试算到此为止。正式压缩还会写入临时文件，复核字节和卡片结构，再发布目标文件。
 
-`TexTool.*.cs` 保留原有公开入口和嵌套类型。调整这些模块时，可运行 `dotnet test tests/KoiCardTexTool.Tests`。兼容性测试使用合成卡片，覆盖读卡缓存、两种预设载体、类型冲突、独占保护、不同并发设置和试算一致性。
+`TexTool.*.cs` 保留原有公开入口和嵌套类型。直接引用核心库的项目需要重新编译。旧版可写的静态压缩开关现为只读默认值。需要自定义时，创建 `new ProcessingOptions(adaptive: AdaptiveMode.Balanced) { ProtectOwn = false }` 并作为首参传给 `TexTool.Repack`。强制转 JPEG 的类别通过 `ProcessingOptions.ForceJpgClasses` 传入小写类别名组成的 `FrozenSet<string>`。PNG 编码环境变量请在启动前设置。
+
+调整这些模块时，可运行 `dotnet test tests/KoiCardTexTool.Tests`。兼容性测试使用合成卡片，覆盖读卡缓存、两种预设载体、类型冲突、独占保护、不同并发设置和试算一致性。

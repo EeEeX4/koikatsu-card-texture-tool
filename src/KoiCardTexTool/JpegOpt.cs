@@ -18,7 +18,7 @@ namespace KoiCardTexTool
     static class JpegOpt
     {
         /// <summary>总开关（默认开：像素逐位不变，只有更小才替换）。</summary>
-        public static bool Enabled = true;
+        public static readonly bool Enabled = true;
         /// <summary>调试：最近一次为什么放弃（自检命令会打印）。</summary>
         [ThreadStatic] public static string LastReason;
 

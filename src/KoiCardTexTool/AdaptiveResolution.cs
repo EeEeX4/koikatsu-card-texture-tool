@@ -4,7 +4,7 @@ using System.Drawing.Imaging;
 
 namespace KoiCardTexTool
 {
-    internal enum AdaptiveMode { Off, Compact, Balanced, Quality }
+    public enum AdaptiveMode { Off, Compact, Balanced, Quality }
 
     // Opt-in: a positive size is a baseline, not a hard ceiling. Never enlarge a source.
     internal static class AdaptiveResolution

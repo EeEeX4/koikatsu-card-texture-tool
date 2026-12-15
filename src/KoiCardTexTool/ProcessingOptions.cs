@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("KoiCardTexTool.Tests")]
@@ -8,29 +9,39 @@ namespace KoiCardTexTool
 {
     internal readonly record struct TextureOverride(string Format, int Limit);
 
-    // Capture on the launching thread, once for all cards in the operation.
-    internal sealed class ProcessingOptions
+    // Shared by the workers of one operation. Collections are copied or frozen before dispatch.
+    public sealed record ProcessingOptions
     {
-        internal readonly bool ProtectOwn = TexTool.ProtectOwn, MatcapCircleJpeg = TexTool.MatcapCircleJpeg,
-            NonalphaJpeg = TexTool.NonalphaJpeg, CopySkipped = SkipCopy.On, OptimizeJpeg = JpegOpt.Enabled,
-            UseGrayAlpha = PngEnc.UseGrayAlpha, ColorMode = Resample.ColorMode, DetailMode = Resample.DetailMode,
-            Premul = Resample.Premul, SharpAlphaData = Resample.SharpAlphaData &&
-                Environment.GetEnvironmentVariable("KOITEX_NOALPHASHARP") != "1";
-        internal readonly int ProtectOwnMax = TexTool.ProtectOwnMax, ForceJpgAlphaLevel = TexTool.ForceJpgAlphaLevel,
-            SharpenPct = Resample.SharpenPct, UpGlobal = Resample.UpGlobal, UpCeiling = Resample.UpCeiling,
-            DenoiseRadius = Resample.DenoiseRadius;
-        internal readonly double Sharpen = Resample.Sharpen, SharpenEdgeMax = Resample.SharpenEdgeMax,
-            StructGamma = Resample.StructGamma, DirtyThreshold = Resample.DirtyThreshold, DenoiseEps = Resample.DenoiseEps;
-        internal readonly string UpKernel = Resample.UpKernel, SharpMode = Resample.SharpMode, Denoise = Resample.Denoise;
-        internal AdaptiveMode Adaptive { get; private set; }
-        internal ProcessingOptions WithMode(AdaptiveMode mode)
-        {
-            var copy = (ProcessingOptions)MemberwiseClone();
-            copy.Adaptive = mode;
-            return copy;
-        }
+        public bool ProtectOwn { get; init; } = TexTool.ProtectOwn;
+        public bool MatcapCircleJpeg { get; init; } = TexTool.MatcapCircleJpeg;
+        public bool NonalphaJpeg { get; init; } = TexTool.NonalphaJpeg;
+        public bool CopySkipped { get; init; } = SkipCopy.On;
+        public bool OptimizeJpeg { get; init; } = JpegOpt.Enabled;
+        public bool UseGrayAlpha { get; init; } = PngEnc.UseGrayAlpha;
+        public bool ColorMode { get; init; } = Resample.ColorMode;
+        public bool DetailMode { get; init; } = Resample.DetailMode;
+        public bool Premul { get; init; } = Resample.Premul;
+        public bool SharpenAlpha { get; init; } = Resample.SharpAlphaData;
+        public int ProtectOwnMax { get; init; } = TexTool.ProtectOwnMax;
+        public int ForceJpgAlphaLevel { get; init; } = TexTool.ForceJpgAlphaLevel;
+        public int SharpenPct { get; init; } = Resample.SharpenPct;
+        public int UpGlobal { get; init; } = Resample.UpGlobal;
+        public int UpCeiling { get; init; } = Resample.UpCeiling;
+        public int DenoiseRadius { get; init; } = Resample.DenoiseRadius;
+        public double Sharpen { get; init; } = Resample.Sharpen;
+        public double SharpenEdgeMax { get; init; } = Resample.SharpenEdgeMax;
+        public double StructGamma { get; init; } = Resample.StructGamma;
+        public double DirtyThreshold { get; init; } = Resample.DirtyThreshold;
+        public double DenoiseEps { get; init; } = Resample.DenoiseEps;
+        public string UpKernel { get; init; } = Resample.UpKernel;
+        public string SharpMode { get; init; } = Resample.SharpMode;
+        public string Denoise { get; init; } = Resample.Denoise;
+        public FrozenSet<string> ForceJpgClasses { get; init; } = TexTool.ForceJpgClasses;
+        readonly bool allowAlpha = Environment.GetEnvironmentVariable("KOITEX_NOALPHASHARP") != "1";
+        internal bool SharpAlphaData => SharpenAlpha && allowAlpha;
+        public AdaptiveMode Adaptive { get; private init; }
+        internal ProcessingOptions WithMode(AdaptiveMode mode) => this with { Adaptive = mode };
         internal readonly WorkerBudget Workers;
-        internal readonly HashSet<string> ForceJpgClasses = new(TexTool.ForceJpgClasses, TexTool.ForceJpgClasses.Comparer);
 
         internal readonly ResolutionPolicy Resolution;
         private readonly Dictionary<long, TextureOverride> overrides;
@@ -52,11 +63,11 @@ namespace KoiCardTexTool
                     throw new ArgumentException("无效的逐张贴图规则", nameof(overrides));
         }
 
-        internal ProcessingOptions(int cards = 1, int textures = 0, AdaptiveMode adaptive = AdaptiveMode.Off)
+        public ProcessingOptions(int cards = 1, int textures = 0, AdaptiveMode adaptive = AdaptiveMode.Off, int memoryMiB = 0)
         {
             Adaptive = adaptive;
             Workers = new WorkerBudget(Environment.ProcessorCount, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
-                cards, textures > 0 ? textures : TexTool.TexJobs(int.MaxValue), PngEnc.ParThreads);
+                cards, textures > 0 ? textures : TexTool.TexJobs(int.MaxValue), PngEnc.ParThreads, memoryMiB);
         }
 
         internal static Dictionary<TKey, Rule> CopyRules<TKey>(Dictionary<TKey, Rule> rules)
@@ -90,12 +101,19 @@ namespace KoiCardTexTool
         readonly long bytesPerCard, batchLimit;
         internal int Cards { get; }
 
-        internal WorkerBudget(int processors, long available, int cards, int textureLimit, int rowLimit)
+        internal WorkerBudget(int processors, long available, int cards, int textureLimit, int rowLimit, int memoryMiB = 0)
         {
             cores = Math.Max(1, processors);
             long budget = Math.Clamp(available / 3, 512 * MiB, 8192 * MiB);
             Cards = Math.Clamp(cards, 1, Math.Min(cores, Math.Max(1, (int)(budget / (1024 * MiB)))));
-            batchLimit = budget;
+            // Bound concurrent reservations separately from each card's CPU share.
+            // Keep single-card processing unchanged and always allow one oversized job.
+            if (memoryMiB != 0 && (memoryMiB is < 128 or > 8192))
+                throw new ArgumentOutOfRangeException(nameof(memoryMiB));
+            // Two 200 MiB cards with four texture workers each fit. Smaller cards
+            // can share the remaining headroom without exceeding the system budget.
+            long cap = memoryMiB > 0 ? memoryMiB * MiB : Cards > 1 ? 5632 * MiB : budget;
+            batchLimit = Math.Min(budget, cap);
             bytesPerCard = budget / Cards;
             textures = Math.Clamp(textureLimit, 1, cores / Cards);
             rows = Math.Max(1, rowLimit);

@@ -17,6 +17,22 @@ namespace KoiCardTexTool.Tests
             TexTool.Repack(options ?? new ProcessingOptions(textures: workers), Source, Target, null,
                 0, "auto", 90, 0, null, true, null, preset, 0, null, null, null, preview);
 
+        [Fact]
+        public void ScanCacheEvictionDoesNotInvalidateACallersRawCard()
+        {
+            var bytes = CardIntegrationTests.MakeCard(true, out _);
+            File.WriteAllBytes(Source, bytes);
+            var first = TexTool.ScanParts(Source);
+            Assert.Equal(bytes, first.Raw);
+            for (int index = 0; index < 3; index++)
+            {
+                string path = Path.Combine(root.FullName, $"next{index}.png");
+                File.WriteAllBytes(path, bytes);
+                TexTool.ScanParts(path);
+            }
+            Assert.Equal(bytes, first.Raw);
+        }
+
         [Theory]
         [InlineData(true)]
         [InlineData(false)]

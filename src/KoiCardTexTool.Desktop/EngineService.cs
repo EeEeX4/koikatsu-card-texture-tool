@@ -73,7 +73,7 @@ internal sealed class EngineService
         bool Cancelled() => token.IsCancellationRequested;
         try
         {
-            var result = TexTool.Repack(settings, path, staged, plan, 1024, "auto", quality, 1024,
+            var result = TexTool.RepackPrepared(settings, path, staged, plan, 1024, "auto", quality, 1024,
                 null, true, null, null, 0, null,
                 progress == null ? null : (done, total) => progress(0, done, total), Cancelled);
             token.ThrowIfCancellationRequested();

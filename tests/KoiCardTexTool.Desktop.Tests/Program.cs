@@ -164,6 +164,7 @@ try
     }
     Console.WriteLine("Checked embedded PNG and HDR dimensions in all four modes");
     CheckOverrides(root.CreateSubdirectory("overrides").FullName);
+    CliIsolation.Run(root.CreateSubdirectory("cli").FullName, sample);
     UiSmoke.Run(sources[^1], root.FullName, sample);
     Console.WriteLine("PASS");
     return 0;
