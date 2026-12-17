@@ -98,7 +98,7 @@ namespace KoiCardTexTool
         /// <summary>导出预设 JSON（人可读、可手改）。</summary>
         internal static void Save(Preset pf, string path)
         {
-            File.WriteAllText(path, Serialize(pf), new UTF8Encoding(false));
+            CardOutput.Write(path, Encoding.UTF8.GetBytes(Serialize(pf)));
         }
 
         /// <summary>预设 → JSON 文本（PresetIo 包成「卡面 PNG + 内嵌 JSON」时要用）。</summary>

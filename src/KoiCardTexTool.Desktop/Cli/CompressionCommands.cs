@@ -69,6 +69,7 @@ namespace KoiCardTexTool
                     // 原样复制的卡不算"压缩成功"（体积没变），单独报一句
                     cli.W("本卡没有压缩：处理不了 → 已原样复制到输出目录（体积不变）。");
                     TexTool.PrintSummary(cli.W, 0, 0, 0, 0, 0, null, null, partList1);
+                    cli.W("原样复制 1 张，不计入压缩收益。");
                     return 0;
                 }
                 bool ok = r.Verified(out string msg);

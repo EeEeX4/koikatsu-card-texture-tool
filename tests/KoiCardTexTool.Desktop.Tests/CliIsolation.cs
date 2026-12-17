@@ -1,11 +1,53 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using KoiCardTexTool;
 
 internal static class CliIsolation
 {
+    [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern bool CreateHardLink(string link, string existing, IntPtr securityAttributes);
+
+    static void CheckOutputSafety(string root, string sample, string plan)
+    {
+        string original = Path.Combine(root, "safety.png");
+        File.Copy(sample, original);
+        string alias = Path.Combine(root, "alias.txt");
+        Require(CreateHardLink(alias, plan, IntPtr.Zero), "unable to prepare hard link fixture");
+        var before = File.ReadAllBytes(original);
+        var config = File.ReadAllBytes(plan);
+        string bad = Path.Combine(root, "not-a-card.bin");
+        File.WriteAllText(bad, "invalid");
+        string target = Path.Combine(root, "should-not-exist.png");
+        string[][] conflicts =
+        [
+            ["preset", original, original],
+            ["preset", sample, original],
+            ["check", sample, "log=" + original + "."],
+            ["check", sample, "log=" + alias],
+            ["pngre", original, original],
+            ["compress", sample, plan, "plan=" + plan],
+            ["compress", bad, plan, "copyskips=1", "preset=" + plan],
+            ["compress", bad, target, "copyskips=1", "preset=" + plan, "log=" + alias]
+        ];
+        foreach (var args in conflicts)
+        {
+            Require(CommandLine.Execute(args, TextWriter.Null) != 0, "Accepted conflicting " + args[0]);
+            Require(File.ReadAllBytes(original).AsSpan().SequenceEqual(before) &&
+                File.ReadAllBytes(plan).AsSpan().SequenceEqual(config) && !File.Exists(target),
+                "Modified a protected path " + args[0]);
+        }
+        File.Delete(alias);
+        using var scan = new StringWriter();
+        Require(CommandLine.Execute(["scan", bad, original], scan) != 0 &&
+            scan.ToString().Contains("safety.png") && scan.ToString().Contains("扫描失败 1 项"),
+            "Scan must report errors and continue with valid siblings");
+        Require(CommandLine.Execute(["scan", original], TextWriter.Null) == 0, "Valid scan failed");
+        Console.WriteLine("Checked CLI path conflicts, hard-linked logs and scan exit codes");
+    }
+
     static void Require(bool ok, string message)
     {
         if (!ok) throw new InvalidOperationException(message);
@@ -67,6 +109,7 @@ internal static class CliIsolation
                 flag + plan, "log=" + Path.Combine(root, ".", "options.json")], TextWriter.Null);
             Require(rc == 1 && File.ReadAllText(plan) == original, "Log overwrote processing config");
         }
+        CheckOutputSafety(root, sample, plan);
         var newPlan = Path.Combine(root, "new.json");
         Require(CommandLine.Execute(["preset", sample, newPlan, "log=" + newPlan], TextWriter.Null) == 1 &&
             !File.Exists(newPlan), "log created in place of output");
@@ -109,9 +152,13 @@ internal static class CliIsolation
             "copy reported as validated compression");
         using var copyReport = new StringWriter();
         Require(CommandLine.Execute(["batch", source.FullName, copyDir, "copyskips=1"], copyReport) == 0 &&
-            copyReport.ToString().Contains("成功 0 张") && copyReport.ToString().Contains("其中 2 张") &&
+            copyReport.ToString().Contains("成功 0 张") && copyReport.ToString().Contains("原样复制 2 张") &&
             File.ReadAllBytes(Path.Combine(copyDir, "short[zip].png")).AsSpan().SequenceEqual(fixture.AsSpan()[..^8]),
             "copy-only batch altered input or counted savings");
+        Require(CommandLine.Execute(["compress", png, single, "copyskips=1"], TextWriter.Null) == 0,
+            "repeat unchanged copy failed");
+        Require(CommandLine.Execute(["compress", shortCard, single, "copyskips=1"], TextWriter.Null) != 0 &&
+            File.ReadAllBytes(single).AsSpan().SequenceEqual(plain), "copy replaced different output");
         Require(CommandLine.Execute(["compress", shortCard, copyDir, "copyskips=1"], TextWriter.Null) != 0,
             "copy ignored write failure");
 

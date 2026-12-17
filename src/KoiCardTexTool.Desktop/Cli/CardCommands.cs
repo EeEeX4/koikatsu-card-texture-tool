@@ -24,7 +24,8 @@ namespace KoiCardTexTool
                 if (a[i].ToLowerInvariant().StartsWith("recurse=")) { rec = a[i].Substring(8) != "0"; continue; }
                 paths.Add(a[i]);
             }
-            int total = 0;
+            if (paths.Count == 0) return cli.Usage();
+            int total = 0, failed = 0;
             bool anyDir = false;
             foreach (var p in paths)
             {
@@ -33,7 +34,8 @@ namespace KoiCardTexTool
                 if (Directory.Exists(p))
                 {
                     anyDir = true;
-                    foreach (var cf in TexTool.Enumerate(p, TexTool.DefaultOut(p), rec))
+                    foreach (var cf in TexTool.DiscoverCards(p, TexTool.DefaultOut(p), rec, default,
+                        (dir, ex) => { failed++; cli.W(dir + ": " + ex.Message); }))
                         list.Add(cf.Rel.Length > 0 ? Path.Combine(cf.Rel, Path.GetFileName(cf.Src)) : Path.GetFileName(cf.Src));
                     cli.W(string.Format("{0}: 共 {1} 个 .png（{2}子文件夹）", p, list.Count, rec ? "含" : "不含"));
                 }
@@ -43,8 +45,8 @@ namespace KoiCardTexTool
                     string full = Directory.Exists(p) ? Path.Combine(p, rel) : rel;
                     ScanResult s;
                     try { s = TexTool.Scan(full); }
-                    catch (Exception ex) { cli.W(rel + ": " + ex.Message); continue; }
-                    if (s == null) { cli.W(rel + ": 不是卡片"); continue; }
+                    catch (Exception ex) { failed++; cli.W(rel + ": " + ex.Message); continue; }
+                    if (s == null) { failed++; cli.W(rel + ": 不是卡片"); continue; }
                     total += s.NTex;
                     cli.W(string.Format("{0}: {1} 张贴图 / {2}", rel, s.NTex, TexTool.Human(s.Bytes)));
                     foreach (var c in Classes.Order)
@@ -56,7 +58,8 @@ namespace KoiCardTexTool
                 }
             }
             if (anyDir || paths.Count > 1) cli.W(string.Format("合计 {0} 张贴图。", total));
-            return 0;
+            if (failed > 0) cli.W($"扫描失败 {failed} 项。");
+            return failed == 0 ? 0 : 1;
         }
 
         internal static int Blk(List<string> a, CliOutput cli)

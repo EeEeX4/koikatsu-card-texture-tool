@@ -19,7 +19,16 @@ namespace KoiCardTexTool
             if (!(copy ?? On)) return false;
             try
             {
-                CardOutput.Write(dst, original, cancel);
+                // Never replace a previous good output with an unprocessable input.
+                // Repeating an unchanged batch may reuse a byte-identical copy.
+                var plan = new CardWritePlan(original);
+                if (File.Exists(dst))
+                {
+                    using var existing = File.OpenRead(dst);
+                    try { plan.Compare(existing, cancel); }
+                    catch (IOException ex) { throw new IOException("已有不同内容的同名输出，未覆盖：" + dst, ex); }
+                }
+                else CardOutput.Write(dst, plan, cancel, null, overwrite: false);
                 res.Verification = "原样复制";
                 Count++;
                 res.Rc = 0; res.Copied = true; res.Reason = "";

@@ -14,7 +14,7 @@ namespace KoiCardTexTool
             byte[] src = File.ReadAllBytes(a[1]);
             byte[] dst = JpegOpt.Optimize(src);
             if (dst == null) { cli.W("放弃：" + JpegOpt.LastReason + "（原 " + src.Length + " 字节）"); return 0; }
-            File.WriteAllBytes(a[2], dst);
+            CardOutput.Write(a[2], dst);
             cli.W(string.Format("{0} → {1}   {2} → {3} 字节（{4:+#0.0%;-#0.0%}）", a[1], a[2], src.Length, dst.Length,
                 (double)(dst.Length - src.Length) / src.Length));
             return 0;
@@ -29,7 +29,7 @@ namespace KoiCardTexTool
             string gk;
             byte[] dst = PngEnc.Recompress(src, options.UseGrayAlpha, out gk);
             if (dst == null) { cli.W("再压缩失败（隔行/位深不支持/数据异常）→ 保持原样"); return 1; }
-            File.WriteAllBytes(a[2], dst);
+            CardOutput.Write(a[2], dst);
             cli.W(string.Format("{0} → {1}   {2} → {3} 字节  ({4:+#0.0%;-#0.0%}）", a[1], a[2], src.Length, dst.Length, (double)(dst.Length - src.Length) / src.Length));
             return 0;
         }
@@ -97,7 +97,7 @@ namespace KoiCardTexTool
                 for (int i = 0; i < back.Rgb.Length; i++) s2 += back.Rgb[i];
                 cli.W(string.Format("resize -> {0}x{1}  {2} 字节（再解码 {3}x{4} ok，sum={5:0.0000}）",
                     sm.W, sm.H, enc.Length, back.W, back.H, s2));
-                File.WriteAllBytes(a[2], enc);
+                CardOutput.Write(a[2], enc);
                 cli.W("已写出 " + a[2]);
             }
             return 0;

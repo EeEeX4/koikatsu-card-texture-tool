@@ -34,7 +34,7 @@
                     <TextBlock Margin="14,0,12,0" Text="KoiCardTexTool" FontFamily="Segoe UI" FontSize="22"
                                FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource HeaderText}"/>
                     <Border Background="{DynamicResource HeaderBadge}" CornerRadius="5" Padding="8,4" VerticalAlignment="Center">
-                        <TextBlock Text="2.0  PREVIEW 10" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}"/>
+                        <TextBlock Text="2.0  PREVIEW 11" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource HeaderInk}"/>
                     </Border>
                 </StackPanel>
             </DockPanel>
@@ -223,9 +223,12 @@
                                         <Button Content="›" Padding="14,3" Click="NextTiles" IsEnabled="{Binding NextPage}"/>
                                     </StackPanel>
                                     <ListBox x:Name="GalleryView" ItemsSource="{Binding Tiles}" SelectedItem="{Binding Selected, Mode=OneWay}" SelectionChanged="FocusCard"
-                                             BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                             BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False">
                                         <ListBox.ItemsPanel>
-                                            <ItemsPanelTemplate><UniformGrid Columns="3" Rows="2"/></ItemsPanelTemplate>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="3" Rows="2" MinHeight="220"
+                                                             Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"/>
+                                            </ItemsPanelTemplate>
                                         </ListBox.ItemsPanel>
                                         <ListBox.ItemContainerStyle>
                                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">

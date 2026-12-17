@@ -221,6 +221,14 @@ internal static class UiSmoke
         Console.WriteLine("Cancel, change language and retry hidden cards passed");
     }
 
+    static T VisualChild<T>(DependencyObject node) where T : DependencyObject
+    {
+        if (node is T match) return match;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            if (VisualChild<T>(VisualTreeHelper.GetChild(node, i)) is { } child) return child;
+        return null;
+    }
+
     static async Task VerifyRecovery(string root)
     {
         var file = Path.Combine(root, "session.json");
@@ -578,6 +586,11 @@ internal static class UiSmoke
         Require(vm.Selected?.Path == locked && vm.Tiles.Contains(vm.Selected) &&
             vm.Selected.NeedsAttention && File.Exists(vm.RevealPath), "failure not visible in gallery");
         Require(vm.Selected.Message == Texts.Get("FileBusy", 0), "file lock lost its diagnostic");
+        await Layout(window, "locked-small", 934, 591);
+        var checkBox = VisualChild<System.Windows.Controls.CheckBox>(window.GalleryView);
+        Require(checkBox != null && checkBox.ActualHeight >= 16 && checkBox.ActualWidth >= 16,
+            "small window clipped the gallery checkbox");
+        await Layout(window, "locked-restored");
         for (int lang = 0; lang < 4; lang++)
         {
             window.LanguagePicker.SelectedIndex = lang;

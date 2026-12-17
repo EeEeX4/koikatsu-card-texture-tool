@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace KoiCardTexTool
 {
@@ -8,8 +10,35 @@ namespace KoiCardTexTool
     {
         StreamWriter log;
 
-        internal void OpenLog(string path) =>
-            log = new StreamWriter(path, false, new UTF8Encoding(false)) { AutoFlush = true };
+        [StructLayout(LayoutKind.Sequential)]
+        struct FileStandardInfo
+        {
+            public long AllocationSize, EndOfFile;
+            public uint NumberOfLinks;
+            public byte DeletePending, Directory;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass,
+            out FileStandardInfo info, uint size);
+
+        internal void OpenLog(string path)
+        {
+            // Inspect the handle we will write before truncating any existing file.
+            const int FileStandardInfoClass = 1;
+            if (new FileInfo(path).LinkTarget != null)
+                throw new IOException("日志不能写入链接文件，请另选路径。");
+            var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+            try
+            {
+                if (!GetFileInformationByHandleEx(stream.SafeFileHandle, FileStandardInfoClass,
+                    out var info, (uint)Marshal.SizeOf<FileStandardInfo>()) || info.NumberOfLinks != 1)
+                    throw new IOException("日志文件存在多个链接或无法确认文件状态，请另选路径。");
+                stream.SetLength(0);
+                log = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
+            }
+            catch { stream.Dispose(); throw; }
+        }
 
         internal void W(string message)
         {

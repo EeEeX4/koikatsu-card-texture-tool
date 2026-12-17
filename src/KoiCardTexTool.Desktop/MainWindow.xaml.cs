@@ -179,7 +179,9 @@ public partial class MainWindow : Window
     void ShowFailure(object sender, RoutedEventArgs e)
     {
         model.FocusFailure();
-        if (model.ListMode && model.Selected != null) Queue.ScrollIntoView(model.Selected);
+        if (model.Selected == null) return;
+        if (model.ListMode) Queue.ScrollIntoView(model.Selected);
+        else GalleryView.ScrollIntoView(model.Selected);
     }
 
     void Resume(object sender, RoutedEventArgs e) => model.DismissReport();

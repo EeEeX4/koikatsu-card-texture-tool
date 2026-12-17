@@ -71,6 +71,7 @@ namespace KoiCardTexTool
             var sources = cards.ConvertAll(c => c.Src);
             var targets = cards.ConvertAll(c => Path.Combine(outDir, c.Rel,
                 Path.GetFileNameWithoutExtension(c.Src) + suffix + ".png"));
+            sources.AddRange(CommandLine.NamedInputs(a));
             CardOutput.CheckBatch(sources, targets);
             Directory.CreateDirectory(outDir);
             if (!CardOutput.Same(inDir, outDir)) TexTool.MarkOut(outDir);
@@ -196,13 +197,13 @@ namespace KoiCardTexTool
                     fn, r.CardBefore, r.CardAfter,
                     100.0 * r.CardAfter / Math.Max(1, r.CardBefore), r.NJpg, ok ? "PASS" : "FAIL " + msg));
             }
-            if (ncopy > 0) cli.W(string.Format("其中 {0} 张是「处理不了的卡 → 原样复制」（未压缩，不计入上面的体积）。", ncopy));
             cli.W(string.Format("合计：成功 {0} / 失败 {1}；{2} -> {3}（{4:0.0}%）",
                 nok, nfail, tb, ta, 100.0 * ta / Math.Max(1, tb)));
             if (hasPreset)
                 cli.W(string.Format("预设落地：命中 {0} 张单贴图规则；未匹配 {1} 张（换版本/换材质的卡会少一些，属正常）",
                     presetHit, presetMiss));
             TexTool.PrintSummary(cli.W, nok, skipList.Count, nfail, tb, ta, skipList, failList, partList);
+            if (ncopy > 0) cli.W($"原样复制 {ncopy} 张，不计入压缩收益。");
             cli.W("输出目录: " + outDir);
             return nfail > 0 ? 1 : 0;
         }
