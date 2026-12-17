@@ -11,6 +11,8 @@ namespace KoiCardTexTool.Desktop;
 
 public partial class MainWindow : Window
 {
+    public static string DisplayVersion => typeof(MainWindow).Assembly.GetName().Version.ToString(3);
+
     readonly WorkspaceViewModel model = new();
     bool closeRequested;
 

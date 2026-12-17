@@ -7,7 +7,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repo 'src/KoiCardTexTool.Desktop/KoiCardTexTool.Desktop.csproj'
-$version = ([xml](Get-Content -Raw $project)).Project.PropertyGroup.Version
+$version = ([xml](Get-Content -Raw "$repo/src/Directory.Build.props")).Project.PropertyGroup.Version
+if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+    throw "Tag $env:GITHUB_REF_NAME does not match version $version"
+}
 $name = "KoiCardTexTool-$version-win-x64"
 if ($Lite) { $name += '-lite' }
 $destination = Join-Path $OutRoot $name
@@ -17,9 +20,15 @@ if ((Test-Path -LiteralPath $destination) -and (Get-ChildItem -LiteralPath $dest
 $contained = if ($Lite) { 'false' } else { 'true' }
 & $DotNet publish $project -c Release -r win-x64 --self-contained $contained -o $destination
 if ($LASTEXITCODE -ne 0) { throw '桌面版构建失败' }
-Copy-Item -LiteralPath "$repo/LICENSE","$repo/NOTICE" -Destination $destination
-Copy-Item -LiteralPath "$repo/docs/DESKTOP-zh.md" -Destination "$destination/README.md"
+Copy-Item -LiteralPath "$repo/LICENSE","$repo/NOTICE","$repo/CHANGELOG.md" -Destination $destination
 $docs = New-Item -ItemType Directory -Path "$destination/docs" -Force
+Copy-Item -LiteralPath "$repo/docs/DESKTOP-zh.md" -Destination $docs
+foreach ($language in 'zh','en','ja','ko') {
+    Copy-Item -LiteralPath "$repo/docs/MANUAL-$language.md" -Destination $docs
+}
+Copy-Item -LiteralPath "$repo/README.md" -Destination $destination
+$assets = New-Item -ItemType Directory -Path "$destination/assets" -Force
+Copy-Item -LiteralPath "$repo/assets/icon.png" -Destination $assets
 if (Get-ChildItem -LiteralPath $destination -Recurse -File | Where-Object {
     $_.Name -match '^(System\.Windows\.Forms.*|WindowsFormsIntegration|KoiCardTexTool\.Compatibility)\.dll$'
 }) { throw 'Unexpected desktop UI dependency' }

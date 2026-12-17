@@ -5,7 +5,7 @@ obj/
 *.user
 *.suo
 
-# 运行期生成（绿色版放在 exe 旁边）
+# 旧版便携设置和个人预设
 ui-lang.txt
 ui-theme.txt
 ui-layout.json
@@ -23,6 +23,5 @@ output/
 
 # Release 资产不进仓库（放 GitHub Releases）
 pkg/
-dist/
 KoiCardTexTool-*.zip
 KoiCardTexTool-*.zip.sha256

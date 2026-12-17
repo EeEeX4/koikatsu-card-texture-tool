@@ -1,3 +1,3 @@
-解压完整的 Windows x64 ZIP，打开 `KoiCardTexTool.Desktop.exe`。标准包内置运行时，lite 包需要 x64 .NET 10 Desktop Runtime。两种包都包含 WPF 界面和命令行。
+2.0 重构了卡片读写和贴图压缩核心，换用了全新的 WPF 界面，支持三档自适应压缩和批量处理。
 
-Extract the entire Windows x64 ZIP and run `KoiCardTexTool.Desktop.exe`. The standard package includes the runtime. The lite package requires the x64 .NET 10 Desktop Runtime. Keep your original cards and check the output before use.
+修复了部分卡片在压缩或移除贴图后数据损坏、无法正常读取的问题。感谢 @RedDeadDepresso 在 [PR #1](https://github.com/EeEeX4/koikatsu-card-texture-tool/pull/1) 中贡献修复代码和回归测试。

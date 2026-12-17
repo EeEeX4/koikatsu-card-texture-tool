@@ -1,97 +1,30 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
-### 均衡档细节保护 / Balanced fine-detail protection
+### 使用体验
 
-- 均衡档对主颜色贴图采样透明度与亮度，识别密集镂空、透明细线和明暗细线。命中后提高初选分辨率，新增保护不会超过源尺寸或 2048 长边。普通轮廓、隐藏 RGB、法线和遮罩不应用这条新规则。
-- 额外 25% 预算按保护后的初选贴图体积计算，复杂服装可能增大。建议先试算三档，再在压缩明细的“细节保护”列查看触发原因。识别是启发式判断，不能保证所有细线都被保留。
-- Balanced samples main textures for dense transparency and fine alpha or brightness strokes. Protection may raise the baseline before the 25% upgrade allowance is calculated. Check the size preview and the Detail protection column. Compact, Quality and data-map handling are unchanged.
+- 桌面端迁移至 .NET 10 和 WPF。卡片队列支持封面放大、勾选、筛选、实时贴图进度、取消和单独重试未完成项。支持浅色与深色主题，以及简体中文、英语、日语、韩语。
+- 增加三档体积试算。紧凑、均衡、画质优先默认自动决定每张贴图的分辨率，可在高级设置中限制长边或单独使用固定上限。
+- 均衡档根据编码后的采样误差与文件大小选择贴图尺寸，增加对蕾丝、透明网格和细线的识别。细节保护可能增大文件，建议用原色、透明通道和放大差异图核对效果。
+- 工具箱支持按换装组、部位和材质管理贴图，导出原图、从副本移除贴图、保存规则预设。可选择在下次启动时恢复未完成队列。
 
-### 编码后误差和压缩明细 / Encoded error and texture details
+### 文件安全与稳定性
 
-- 均衡档先用缩放结果筛选颜色贴图，再从实际编码字节复核通过初筛的候选。使用预乘透明度的颜色和透明度通道采样平均绝对误差（MAE），保留源像素的结果按零误差处理。仅通过复核的提升进入原有 25% 预算分配。格式选择仍遵循原设置。
-- 同一张卡的中间尺寸可复用已经解码的位图。每批最多保留 64 MiB 像素数据，按并发卡数分摊。上一尺寸的 PNG 自适应滤波有明显优势时，可对缩小的彩色候选直接打包扫描线。原图无损路径不变。
-- 三个压缩页面可查看本次通过校验的卡片明细。支持切换卡片、按列排序、筛选尺寸有变化的贴图。MAE 仅用于均衡档候选评估，未测显示 —。未读取尺寸时显示 -。节省量只统计当前表格中的贴图。
-- Balanced screens resized colour candidates and verifies sampled premultiplied RGBA error on encoded output before allocating the existing 25% allowance. Source pixels score zero. A bounded per-batch bitmap pool and direct PNG packing for selected downscaled candidates reduce repeated work.
-- Open Texture details on any compression tab to inspect verified results by card. Sort by savings, filter resized textures and review decisions. Missing MAE means no measurement.
+- 修正 MessagePack 二进制头长度的处理，避免覆盖贴图字典键名。压缩和移除贴图后同步更新角色卡块长度、后续偏移及总长度，避免读取器无法解析卡片。感谢 @RedDeadDepresso 提交 [PR #1](https://github.com/EeEeX4/koikatsu-card-texture-tool/pull/1) 和回归测试。
+- 写出前校验贴图和引用，写入临时文件后复核内容和结构。对声明长度过大且数据完整的服装卡，可另存修复副本。已丢失的数据无法恢复。
+- 改进异常文件、无权限目录、同名文件及源文件变化时的处理。命令行阻止日志覆盖输入或预设，`scan` 遇到读取失败时返回非零退出码。
+- 分离卡片读写、预设匹配、贴图调度与命令行处理，改为每次任务独立配置。批量处理按估算内存安排并发，减少重复解码和编码。
 
-### 均衡档的中间分辨率 / Balanced retry resolution
+### 从 1.x 升级
 
-- 均衡档根据初选和高分辨率候选的实际编码体积、剩余预算估算中间尺寸。低收益或尺寸接近时保留中点。每张贴图最多试一次中间尺寸，按最终编码字节数决定是否采用。25% 额外贴图预算不变。部分卡会增大。
-- 中间尺寸复用首次分析的颜色和透明度信息。初选已保留源像素时跳过额外编码。日志中 choice=base、full、retry、source 分别表示初选、较大候选、中间尺寸、保留源像素。retryEdge 是计划试算的长边，saved 是相对原贴图节省的字节数。
-- Balanced estimates one intermediate size using measured byte costs and the remaining allowance. Marginal gains and small size gaps retain the midpoint. Final selection uses encoded bytes within the same 25% texture allowance. Some cards may grow.
-- Reuse source analysis for retries and skip further encoding when the baseline retains the original pixels. Logs include the selected option and bytes saved.
+- 移除旧 WinForms 界面。请解压至新目录，脚本改用 `KoiCardTexTool.Desktop.exe`。标准包自带运行时，Lite 需要 x64 .NET 10 Desktop Runtime。
+- 旧 JSON 和内嵌 PNG 预设可迁移部分设置，应用前请核对规则。命令行的 `compress` 和 `batch` 只有显式指定 `copyskips=1` 才会原样复制跳过的输入。
+- 直接引用核心库的项目需要重新编译，自定义参数请改用 `ProcessingOptions`。
 
-### 批量收益预览 / Batch compression preview
+### English
 
-- 每张卡读取一次，三档使用同一份输入和设置。仅在本次单卡预览内复用匹配的贴图处理结果，最多保留 32 MiB 编码数据。均衡档继续独立判断误差和体积预算。正式压缩不使用预览缓存。
-- 普通 PNG、无可用贴图或读取失败的卡不会计入节省容量。可打开“未计入明细…”检查文件路径和原因。取消或更改输入后清空试算结果。
-- Each preview reads a card once and reuses matching texture results across modes, with a 32 MiB cap on retained encoded bytes per card. Balanced still evaluates its own error and byte budget. Compression never uses the preview cache.
-- Only cards that finish all three modes count toward savings. Open “Excluded files…” to review paths and reasons. Cancelling or changing input clears results.
-
-### 三档收益预览 / Compression preview
-
-- 压缩首页可对一张或全部输入卡试算极致压缩、均衡模式和画质优先，比较输出大小、节省容量与比例。试算会实际编码并校验贴图，不写入输出。点击“应用所选档位”后仍需开始压缩。
-- Compare all three modes on one card or the full input list. Preview encodes and verifies textures without writing cards. Apply the chosen mode and start compression separately.
-- 均衡档复用解码与初选缩放结果，跳过未改善误差的中间尺寸编码。在原有 25% 预算内，联合比较已试算的尺寸组合。超过 128 张候选贴图或 2048 个保留状态时沿用原有收益率分配。
-- Balanced reuses decoded and resized images and skips encoding unsuccessful retries. It compares combinations of measured sizes within the same 25% allowance. Above 128 candidates or 2048 retained states the previous gain-per-byte allocation is used.
-
-### 均衡档体积预算 / Balanced texture budget
-
-- 均衡档先测量初选尺寸的编码体积。每张卡允许额外使用参与处理的基础贴图字节数的 25%，明确保留的贴图不计入。按预计颜色误差降幅与实际新增字节数之比优先分配。未入选时，若仍有预算，再试初选和候选之间的中间尺寸。相同收益率按原贴图顺序处理。额外编码可能增加耗时和峰值内存。预算仅作用于贴图数据，不限制整个文件大小。
-- Balanced reserves up to 25% of the initial encoded texture bytes for resolution upgrades per card, excluding explicit keep entries. It ranks estimated colour error reduction per additional encoded byte, breaking ties in source order. If space remains, rejected upgrades compete again at an intermediate size. This can increase runtime and memory use. The allowance applies to texture payloads only.
-
-### 均衡档误差复核 / Balanced resolution check
-
-- 均衡档在编码前对缩小后的图像分层采样。颜色按预乘透明度计算，法线等数据贴图保留初选尺寸。平均绝对误差达到 2（量程 0–255）时，额外试算一次，颜色长边尝试加倍。试算长边最多 2048 像素且不超过原图。误差同时降低至少 0.5 和 14% 才采用。此上限只适用于额外试算。固定尺寸、极致和画质优先策略保持不变。
-- Balanced samples resized pixels before encoding, using premultiplied colour, leaving data maps at their initial size. For MAE ≥ 2 on a 0–255 scale, one trial doubles the colour edge, capped at 2048 and source size. The trial must improve MAE by at least 0.5 and 14%. Other presets are unchanged.
-
-### 自适应分辨率 / Adaptive resolution
-
-- 压缩首页提供极致压缩、均衡模式和画质优先。默认关闭。compress 和 batch 可用 `adaptive=compact|balanced|quality`，旧参数 `1` 对应画质优先，`0` 关闭。启用后尺寸上限作为基准。极致压缩对密集透明边缘提高至 1.5 倍，均衡模式初选可提高至 2 倍，画质优先可提高至 4 倍。均衡和画质优先还可为高压缩率 PNG 保留原尺寸。严格限尺寸时请同时关闭自适应与独占保护。
-- Select a preset on the compression tab or pass `adaptive=compact|balanced|quality` to compress or batch. Off by default. Legacy 1 selects quality and 0 disables adaptation. Compact allows 1.5× for frequent alpha edges, balanced initially allows 2× and quality allows 4×. Balanced and quality can also keep highly compressible PNGs at source resolution. Disable both adaptive and exclusive protection for strict limits.
-
-### 批量内存与降噪 / Batch memory and denoising
-
-- 界面和命令行批量压缩会根据可用内存与卡片大小调整并发。jobs 和 texjobs 仍是上限。单张超大卡会单独处理，仍需足够内存。
-- 可选的保边降噪复用三个浮点缓冲区，默认设置不变。
-- GUI and CLI batch compression adjust concurrency to available memory and card size. jobs and texjobs remain upper bounds. Oversized cards run alone and still require enough memory.
-- Optional guided denoising reuses three floating-point buffers. Defaults are unchanged.
-
-### 图像内存与单卡检查 / Image memory and card inspection
-
-- 直接从卡片中的贴图范围解码 PNG 和 JPEG，减少 PNG 重压缩时的临时副本。明确指定 JPEG 时跳过不需要的 PNG 编码。解码计时现包含图片加载。
-- 在压缩页点击“检查卡片…”，选择或拖入一张 PNG。仅当服装卡符合长度修复条件时才能另存新文件，保存前会重新检查原卡。
-- Decode PNG and JPEG textures from their ranges in the card and reduce temporary PNG buffers. Skip unused PNG encoding for explicit JPEG output. Decode timing now includes image loading.
-- Choose or drop one PNG in the card inspector on the compression tab. Eligible coordinate cards are checked again before saving a length correction to a new file.
-
-### 大卡压缩与旧卡检查 / Streaming and diagnostics
-
-- 压缩时分段写入临时文件，逐段比对并重新解析通过后才替换目标。贴图规则、编码和调度分别处理。
-- 新增只读检查命令 `check`。`repair-length` 仅在确认服装卡 KKEx v3 声明过长且实际数据通过结构检查时另存新副本。不会覆盖已有文件或恢复缺失的数据。
-- Stream compressed cards to a temporary file, compare the bytes and reparse the result before replacing the destination. Separate texture rules, encoding and scheduling.
-- Use `check` to inspect a card. Use `repair-length` to save a new copy of a supported coordinate card with an overstated KKEx v3 length. This cannot recover missing data or overwrite an existing file.
-
-### 任务隔离与兼容性 / Processing and compatibility
-
-- 按批次固定压缩选项，三个页面可分别取消。修正并行处理时的贴图统计与取消后的结果汇总。
-- 卡片、贴图及 PNG 行滤波共用任务并发预算。命令行压缩和批处理支持 `texjobs=N`，优先于 `KOITEX_TEXJOBS`。并发参数为上限，实际值受处理器和内存估算限制。
-- 仅处理已验证的 KKEx v3，拒绝改写块表有空隙或数据长度异常的卡片。
-
-- Freeze processing settings per run and handle cancellation separately on each page. Correct per-card metrics and batch results after cancellation.
-- Share a worker budget across cards, textures and PNG filtering. For compress and batch, `texjobs=N` takes precedence over `KOITEX_TEXJOBS`. Worker counts are upper bounds subject to CPU and estimated memory limits.
-- Reject unsupported KKEx versions and inconsistent block layouts before rewriting a card.
-
-### 卡片写回与数据保护 / Card integrity
-
-- 感谢 @RedDeadDepresso 在 [#1](https://github.com/EeEeX4/koikatsu-card-texture-tool/pull/1) 修复了短二进制头破坏贴图字典键名的问题，并同步了人物卡块表长度。
-- 压缩和删除按插件定位 MaterialEditor，更新人物卡块表或服装卡 KKEx 长度。无法确认结构时停止写入。旧版损坏的卡请从原始备份重新处理。
-- 压缩默认拒绝覆盖输入卡，先校验再替换目标。修复取消、共享规则及单贴图预设丢失放大选项的问题。平铺导出文件名加上来源卡名。
-
-- Thanks to @RedDeadDepresso for fixing short binary headers and character card block lengths in [#1](https://github.com/EeEeX4/koikatsu-card-texture-tool/pull/1).
-- Compression and deletion target MaterialEditor within KKEx and update character or coordinate lengths. Unrecognized layouts are rejected. Reprocess damaged cards from an untouched backup.
-- Compression protects the source and verifies output before replacement. Fixed cancellation and upscaling overrides. Flat exports include the source card name.
+The new .NET 10 WPF desktop app adds a cover gallery, three adaptive compression profiles, texture comparisons and batch retries. Card writes now validate texture references and block sizes. Thanks to @RedDeadDepresso for fixing corruption after compression or texture removal in [PR #1](https://github.com/EeEeX4/koikatsu-card-texture-tool/pull/1). Update scripts to use `KoiCardTexTool.Desktop.exe`.
 
 ## 1.2.0
 

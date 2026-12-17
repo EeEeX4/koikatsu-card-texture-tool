@@ -47,5 +47,7 @@ jobs:
           files: |
             dist/*.zip
             dist/*.zip.sha256
+          name: KoiCardTexTool ${{ github.ref_name }}
+          fail_on_unmatched_files: true
           body_path: .github/release-notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}

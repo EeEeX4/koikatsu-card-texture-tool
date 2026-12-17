@@ -4,7 +4,6 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <UseWPF>true</UseWPF>
-    <Version>2.0.0-preview.11</Version>
     <ApplicationIcon>../KoiCardTexTool/app.ico</ApplicationIcon>
     <Product>KoiCardTexTool Desktop</Product>
     <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
