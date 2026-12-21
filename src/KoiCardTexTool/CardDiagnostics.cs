@@ -77,7 +77,7 @@ namespace KoiCardTexTool
             }
         }
 
-        static void VerifyBindings(byte[] bytes, CardDocument document)
+        internal static void VerifyBindings(byte[] bytes, CardDocument document)
         {
             int p = document.Field("MaterialTexturePropertyList");
             if (p < 0 || bytes[p] == 0xc0) return;
