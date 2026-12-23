@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <StartupObject>KoiCardTexTool.Desktop.Entry</StartupObject>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <UseWPF>true</UseWPF>
@@ -10,6 +11,8 @@
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../KoiCardTexTool.Worker/*.cs" Link="Worker/%(Filename)%(Extension)" />
+    <None Update="KoiCardTexTool.pipe-v1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Strings.tsv" LogicalName="Strings.tsv" />
     <ProjectReference Include="../KoiCardTexTool/KoiCardTexTool.csproj" />
     <InternalsVisibleTo Include="KoiCardTexTool.Desktop.Tests" />

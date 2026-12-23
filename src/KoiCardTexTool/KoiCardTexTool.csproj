@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
     <InternalsVisibleTo Include="KoiCardTexTool.Desktop" />
+    <InternalsVisibleTo Include="KKCardWorker" />
     <InternalsVisibleTo Include="KoiCardTexTool.Desktop.Tests" />
   </ItemGroup>
 </Project>

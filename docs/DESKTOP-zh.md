@@ -1,4 +1,6 @@
-# KoiCardTexTool 2.0.0 使用手册
+# KoiCardTexTool 2.0.1 使用手册
+
+如需在游戏保存时压缩，请使用[独立的 Maker 插件](PLUGIN-zh.md)。在桌面版「工具箱 → 压缩预设」另存 JSON，放入游戏的 CardTexTool/Presets 目录。按 Ctrl+T，刷新后选中预设。批量任务继续在桌面版处理。
 
 [快速入门](MANUAL-zh.md) · [选择档位](#如何选择尺寸) · [恢复队列](#设置记忆和队列恢复) · [命令行](#命令行) · [构建](#从源码构建)
 

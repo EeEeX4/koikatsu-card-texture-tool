@@ -22,7 +22,7 @@ $contained = if ($Lite) { 'false' } else { 'true' }
 if ($LASTEXITCODE -ne 0) { throw '桌面版构建失败' }
 Copy-Item -LiteralPath "$repo/LICENSE","$repo/NOTICE","$repo/CHANGELOG.md" -Destination $destination
 $docs = New-Item -ItemType Directory -Path "$destination/docs" -Force
-Copy-Item -LiteralPath "$repo/docs/DESKTOP-zh.md" -Destination $docs
+Copy-Item -LiteralPath "$repo/docs/DESKTOP-zh.md","$repo/docs/PLUGIN-zh.md" -Destination $docs
 foreach ($language in 'zh','en','ja','ko') {
     Copy-Item -LiteralPath "$repo/docs/MANUAL-$language.md" -Destination $docs
 }

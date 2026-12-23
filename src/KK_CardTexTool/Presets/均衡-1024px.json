@@ -1,0 +1,5 @@
+{
+  "schema": "KoiCardTexTool.Desktop/1",
+  "settings": { "mode": 2, "fixedEdge": 1024, "quality": 88, "limitEnabled": true, "limit": 1024, "own": false },
+  "character": false, "rules": []
+}

@@ -1,4 +1,6 @@
-# KoiCardTexTool 2.0.0 · Quick start
+# KoiCardTexTool 2.0.1 · Quick start
+
+The optional Maker plugin is packaged separately. Export a JSON preset to CardTexTool/Presets in the game folder, press Ctrl+T and refresh. Batch jobs stay in the desktop app. [Maker (中文)](PLUGIN-zh.md)
 
 Compress textures embedded in Koikatsu character and outfit cards. Use a card PNG with embedded data. A screenshot has no card data.
 

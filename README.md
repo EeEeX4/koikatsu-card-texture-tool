@@ -2,20 +2,28 @@
   <img src="assets/icon.png" width="104" alt="KoiCardTexTool">
 </div>
 
-# Koikatsu Card Texture Tool 2.0.0
+# Koikatsu Card Texture Tool 2.0.1
 
 压缩《恋活》服装卡和角色卡中内嵌的贴图。拖入卡片，核对封面，用默认的「均衡」档就能批量生成小体积副本。
 
 [下载正式版](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/latest) · [中文入门](docs/MANUAL-zh.md) · [详细手册](docs/DESKTOP-zh.md) · [English](docs/MANUAL-en.md) · [日本語](docs/MANUAL-ja.md) · [한국어](docs/MANUAL-ko.md) · [更新日志](CHANGELOG.md)
 
-## 下载与启动
+## 选择使用方式
+
+- **桌面版**适合批量压缩、检查卡片和制作预设。压缩结果默认另存为副本。
+- **[Maker 插件 0.2.6 试用版](docs/PLUGIN-zh.md)** 在游戏保存后压缩。使用桌面版 2.0.1 或更新版本。按 Ctrl+T 绑定 KoiCardTexTool.Desktop.exe，选好档位后，插件会在保存时自动调用主程序。F1 的 KK Card Texture Tool → Maker → 隐藏呼叫按钮可隐藏顶部入口。默认保留本次原卡。
+
+两者使用同一个压缩核心。桌面版的「工具箱 → 压缩预设」可将设置另存为 JSON，复制到游戏目录下的 `CardTexTool/Presets` 后，在插件中点「刷新」选择。
+
+## 桌面版下载与启动
 
 支持 Windows 10 / 11 x64。**第一次使用建议下载标准包**。完整解压到新文件夹，双击 `KoiCardTexTool.Desktop.exe`。两种包功能相同，都包含图形界面和命令行。
 
 | 下载 | 适合谁 |
 | --- | --- |
-| [标准包 · Windows x64](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.0/KoiCardTexTool-2.0.0-win-x64.zip) | 内置 .NET 10 桌面运行时，解压即可使用 |
-| [Lite · Windows x64](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.0/KoiCardTexTool-2.0.0-win-x64-lite.zip) | 已安装 x64 .NET 10 Desktop Runtime，下载体积更小 |
+| [Maker 插件 0.2.6](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.1/KK_CardTexTool-0.2.6-win-x64.zip) | 游戏内保存后压缩，需另下载下方任一桌面包 |
+| [标准包 · Windows x64](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.1/KoiCardTexTool-2.0.1-win-x64.zip) | 内置 .NET 10 桌面运行时，解压即可使用 |
+| [Lite · Windows x64](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.1/KoiCardTexTool-2.0.1-win-x64-lite.zip) | 已安装 x64 .NET 10 Desktop Runtime，下载体积更小 |
 
 从 1.x 升级时请保留原来的预设文件。用「工具箱 → 压缩预设」打开旧 JSON 或含预设的 PNG，先核对匹配结果再应用。旧脚本中的程序名需改为 `KoiCardTexTool.Desktop.exe`。
 
@@ -56,6 +64,14 @@ Use Windows x64, the .NET 10 SDK and PowerShell 7. Run these commands from the r
 pwsh -File tools/selftest.ps1
 pwsh -File tools/build.ps1
 ```
+
+### Maker plugin (separate Windows x64 build)
+
+The desktop build requires no game files. For the plugin, pass a local Koikatu installation with BepInEx 5 and KKAPI. The script compiles the Mono plugin against local references only. The plugin starts the desktop executable (2.0.1+) in background mode. No additional engine package is required. Game assemblies are never packaged.
+
+    pwsh -File tools/build-plugin.ps1 -GameRoot "D:\Games\Koikatu"
+
+See [插件安装、预设和测试](docs/PLUGIN-zh.md). The plugin archive and checksum go to a separate directory under dist/plugins. Desktop release packaging remains independent.
 
 ## 许可与致谢
 
