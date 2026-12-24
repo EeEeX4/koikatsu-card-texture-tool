@@ -1,4 +1,4 @@
-# KK Card Texture Tool 0.2.6 试用版
+# KK Card Texture Tool 0.2.7 试用版
 
 适用于 Windows x64 原版恋活 Koikatu.exe 的捏人界面。需要 BepInEx 5、KKAPI、ExtendedSave 和 Material Editor。需要桌面版 2.0.1 或更新版本。插件调用桌面主程序的后台模式，无需手动打开软件或安装额外引擎。
 
@@ -8,6 +8,12 @@
 2. 在捏人界面按 Ctrl+T，点「绑定主程序」，选择 KoiCardTexTool.Desktop.exe。连接成功后选择压缩档位。默认关闭自动压缩。
 3. 照常保存。后台队列处理 Material Editor 内嵌贴图。看到完成提示后再分享、重新加载或退出游戏。窗口可拖动，重新打开可看近期消息。
 4. 需要停止自动处理时选择关闭。此设置只对之后的保存生效。退出游戏会中断未完成任务。再次打开游戏时不会自动补跑。
+
+## 语言 / Language
+
+按 Ctrl+T，点击右上角语言按钮循环切换中文、English、日本語、한국어。选择立即保存至 BepInEx/config/local.kk.cardtextool.cfg 的 Maker → Language，重启游戏后沿用。历史消息保留原语言，桌面版语言独立设置。
+
+Press Ctrl+T and click the top-right language button to cycle through Chinese, English, Japanese and Korean. The plugin saves your choice immediately.
 
 ## 绑定与菜单
 
@@ -60,7 +66,7 @@ Windows x64 下使用 PowerShell 7 和 .NET 10 SDK，在仓库根目录执行。
 
 插件构建需要 .NET Framework 4 的 csc.exe 和已安装 BepInEx 5、KKAPI 的游戏目录。脚本读取 Koikatu_Data/Managed、BepInEx/core 及 BepInEx/plugins/KKAPI.dll 作为编译引用，不复制游戏程序集，不向游戏目录写入。把示例路径替换为实际目录。重复构建时使用 -OutRoot 指定新目录。
 
-桌面产物在 dist，插件在 dist/plugins/KK_CardTexTool-0.2.6-win-x64.zip。升级时保留用户预设、备份、指纹和配置。
+桌面产物在 dist，插件在 dist/plugins/KK_CardTexTool-0.2.7-win-x64.zip。升级时保留用户预设、备份、指纹和配置。
 
 ## 本地验证
 

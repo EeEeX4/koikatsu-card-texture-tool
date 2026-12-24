@@ -59,12 +59,12 @@ namespace KKCardTexTool
             if (job.Backup) return;
             lock (gate)
             {
-                if (job.Session != session || stopping) throw new SkipJob("已退出捏人界面，保留原卡");
+                if (job.Session != session || stopping) throw new SkipJob(UiLanguage.Text("已退出捏人界面，保留原卡", "Left Maker. Original kept.", "終了。元カードを保持。", "종료. 원본 유지"));
                 approved = false;
                 prompt = Path.GetFileName(job.Path);
                 while (prompt != null && !stopping) Monitor.Wait(gate);
                 if (!approved || stopping || job.Session != session)
-                    throw new SkipJob("本次仅保存原卡");
+                    throw new SkipJob(UiLanguage.Text("本次仅保存原卡", "Original kept", "元カードのみ保存", "원본만 저장"));
             }
         }
 
@@ -127,7 +127,7 @@ namespace KKCardTexTool
             lock (gate)
             {
                 if (stopping) { messages.Enqueue("队列已停止"); return; }
-                if (!pending.Add(path)) { messages.Enqueue("已在队列中：" + Path.GetFileName(path)); return; }
+                if (!pending.Add(path)) { messages.Enqueue(UiLanguage.Text("已在队列中：", "Already queued · ", "登録済み · ", "이미 대기 중 · ") + Path.GetFileName(path)); return; }
                 Job job = new Job();
                 job.Path = path;
                 job.Preset = preset;
@@ -136,7 +136,7 @@ namespace KKCardTexTool
                 job.Backup = backup;
                 job.Session = session;
                 jobs.Enqueue(job);
-                messages.Enqueue("已加入队列：" + Path.GetFileName(path));
+                messages.Enqueue(UiLanguage.Text("已加入队列：", "Queued · ", "待機中 · ", "대기 중 · ") + Path.GetFileName(path));
                 Monitor.PulseAll(gate);
             }
         }
@@ -183,16 +183,16 @@ namespace KKCardTexTool
                             if (engine == null) { StopWorker(); Post(status); continue; }
                             IntPtr handle = Connect(engine);
                             CloseHandle(handle);
-                            Post("连接成功 · " + status);
+                            Post(UiLanguage.Text("连接成功 · ", "Connected · ", "接続成功 · ", "연결 성공 · ") + status);
                         }
-                        catch (Exception ex) { Post("主程序连接失败：" + ex.Message); }
+                        catch (Exception ex) { Post(UiLanguage.Text("主程序连接失败：", "Connection failed · ", "接続失敗 · ", "연결 실패 · ") + ex.Message); }
                         continue;
                     }
                     try { ProcessJob(job); }
-                    catch (SkipJob ex) { Post("跳过：" + Path.GetFileName(job.Path) + " — " + ex.Message); }
+                    catch (SkipJob ex) { Post(UiLanguage.Text("跳过：", "Skipped · ", "スキップ · ", "건너뜀 · ") + Path.GetFileName(job.Path) + " — " + ex.Message); }
                     catch (Exception ex)
                     {
-                        Post((stopping ? "已停止：" : "处理失败：") + Path.GetFileName(job.Path) + " — " + ex.Message);
+                        Post((stopping ? UiLanguage.Text("已停止：", "Stopped · ", "停止 · ", "중지 · ") : UiLanguage.Text("处理失败：", "Failed · ", "失敗 · ", "실패 · ")) + Path.GetFileName(job.Path) + " — " + ex.Message);
                     }
                     finally { lock (gate) { pending.Remove(job.Path); } }
                 }
@@ -334,7 +334,7 @@ namespace KKCardTexTool
                     throw new SkipJob("排队期间卡片已变更");
                 snapshotHash = HashFile(snapshot);
                 Confirm(job);
-                Post("正在压缩：" + label);
+                Post(UiLanguage.Text("正在压缩：", "Compressing · ", "圧縮中 · ", "압축 중 · ") + label);
                 SendJob(engine, job.Preset, snapshot, output, label);
                 CheckRunning();
                 RejectLink(output);
@@ -348,7 +348,7 @@ namespace KKCardTexTool
                 }
                 if (outputLength >= originalLength)
                 {
-                    Post("压缩后未缩小，已保留原卡：" + label);
+                    Post(UiLanguage.Text("压缩后未缩小，已保留原卡：", "No reduction. Original kept · ", "縮小なし。元カードを保持 · ", "용량 변화 없음. 원본 유지 · ") + label);
                     return;
                 }
 
@@ -422,7 +422,7 @@ namespace KKCardTexTool
                 catch (Exception ex) { throw new IOException("替换后校验失败，原文件保留在 " + localBackup + "。" + ex.Message, ex); }
                 TryDelete(localBackup);
                 double reduction = 100.0 * (originalLength - outputLength) / originalLength;
-                Post("完成：" + label + "（" + (originalLength / 1048576.0).ToString("F2") + " → " + (outputLength / 1048576.0).ToString("F2") + " MiB，减少 " + reduction.ToString("F1") + "%）" + (savedBackup == null ? "，本次未保留原卡" : "，备份：" + Path.GetFileName(savedBackup)));
+                Post(UiLanguage.Text("完成：", "Done · ", "完了 · ", "완료 · ") + label + UiLanguage.Text("（", " (", " (", " (") + (originalLength / 1048576.0).ToString("F2") + " → " + (outputLength / 1048576.0).ToString("F2") + UiLanguage.Text(" MiB，减少 ", " MiB, saved ", " MiB、削減 ", " MiB, 절약 ") + reduction.ToString("F1") + UiLanguage.Text("%）", "%)", "%)", "%)") + (savedBackup == null ? UiLanguage.Text("，本次未保留原卡", ", no backup", "、バックアップなし", ", 백업 없음") : UiLanguage.Text("，备份：", ", backup · ", "、バックアップ · ", ", 백업 · ") + Path.GetFileName(savedBackup)));
             }
             finally
             {
@@ -552,7 +552,7 @@ namespace KKCardTexTool
                                 if (parts[0] == "ERR")
                                 {
                                     if (detail == "全部贴图均已处理，已保留原卡" || detail == "卡片没有可压缩的 MaterialEditor 贴图" ||
-                                        detail == "压缩后没有体积收益，已保留原卡") throw new SkipJob(detail);
+                                        detail == "压缩后没有体积收益，已保留原卡") throw new SkipJob(UiLanguage.SkipReason(detail));
                                     throw new IOException(detail);
                                 }
                                 return;

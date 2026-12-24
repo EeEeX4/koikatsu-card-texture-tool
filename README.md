@@ -11,7 +11,7 @@
 ## 选择使用方式
 
 - **桌面版**适合批量压缩、检查卡片和制作预设。压缩结果默认另存为副本。
-- **[Maker 插件 0.2.6 试用版](docs/PLUGIN-zh.md)** 在游戏保存后压缩。使用桌面版 2.0.1 或更新版本。按 Ctrl+T 绑定 KoiCardTexTool.Desktop.exe，选好档位后，插件会在保存时自动调用主程序。F1 的 KK Card Texture Tool → Maker → 隐藏呼叫按钮可隐藏顶部入口。默认保留本次原卡。
+- **[Maker 插件 0.2.7 试用版](docs/PLUGIN-zh.md)** 在游戏保存后压缩。使用桌面版 2.0.1 或更新版本。按 Ctrl+T 打开面板，右上角可切换中、英、日、韩四种语言并自动保存。绑定 KoiCardTexTool.Desktop.exe，选好档位后，插件会在保存时自动调用主程序。F1 的 KK Card Texture Tool → Maker → 隐藏呼叫按钮可隐藏顶部入口。默认保留本次原卡。
 
 两者使用同一个压缩核心。桌面版的「工具箱 → 压缩预设」可将设置另存为 JSON，复制到游戏目录下的 `CardTexTool/Presets` 后，在插件中点「刷新」选择。
 
@@ -21,7 +21,7 @@
 
 | 下载 | 适合谁 |
 | --- | --- |
-| [Maker 插件 0.2.6](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.1/KK_CardTexTool-0.2.6-win-x64.zip) | 游戏内保存后压缩，需另下载下方任一桌面包 |
+| [Maker 插件 0.2.7](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.1/KK_CardTexTool-0.2.7-win-x64.zip) | 游戏内保存后压缩，需另下载下方任一桌面包 |
 | [标准包 · Windows x64](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.1/KoiCardTexTool-2.0.1-win-x64.zip) | 内置 .NET 10 桌面运行时，解压即可使用 |
 | [Lite · Windows x64](https://github.com/EeEeX4/koikatsu-card-texture-tool/releases/download/v2.0.1/KoiCardTexTool-2.0.1-win-x64-lite.zip) | 已安装 x64 .NET 10 Desktop Runtime，下载体积更小 |
 

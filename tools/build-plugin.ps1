@@ -27,7 +27,7 @@ $compiler = Join-Path $env:SystemRoot 'Microsoft.NET/Framework64/v4.0.30319/csc.
 $arguments = @('-nologo','-noconfig','-target:library','-langversion:4','-nostdlib+','-optimize+','-codepage:65001',
     ('-out:' + (Join-Path $output.FullName 'KK_CardTexTool.dll')))
 $arguments += @($refs | ForEach-Object { '-reference:' + (Resolve-Path -LiteralPath $_).Path })
-$arguments += @("$plugin/Client.cs","$plugin/Maker.cs","$plugin/Binding.cs") | ForEach-Object { (Resolve-Path $_).Path }
+$arguments += @("$plugin/UiLanguage.cs","$plugin/Client.cs","$plugin/Maker.cs","$plugin/Binding.cs") | ForEach-Object { (Resolve-Path $_).Path }
 & $compiler @arguments
 if ($LASTEXITCODE) { throw 'Maker compilation failed.' }
 

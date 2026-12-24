@@ -23,15 +23,15 @@ namespace KKCardTexTool
         {
             if (String.IsNullOrEmpty(selected))
             {
-                description = "请绑定桌面版 2.0.1 或更新版本的主程序";
+                description = UiLanguage.Text("请绑定桌面版 2.0.1 或更新版本的主程序", "Link desktop version 2.0.1 or later", "デスクトップ版 2.0.1 以降と連携してください", "데스크톱 2.0.1 이상을 연결하세요");
                 return null;
             }
             if (!Valid(selected))
             {
-                description = "主程序路径失效、版本过旧或文件不完整，请重新绑定";
+                description = UiLanguage.Text("主程序路径失效、版本过旧或文件不完整，请重新绑定", "Invalid, outdated or incomplete app. Link again.", "パス、バージョン、ファイルを確認し再連携してください", "경로, 버전 및 파일을 확인하고 다시 연결하세요");
                 return null;
             }
-            description = "已绑定桌面主程序 · 保存时自动后台压缩";
+            description = UiLanguage.Text("已绑定桌面主程序 · 保存时自动后台压缩", "Desktop linked · Background processing available", "連携済み · バックグラウンド処理可能", "연결됨 · 백그라운드 처리 가능");
             return selected;
         }
 
@@ -86,8 +86,8 @@ namespace KKCardTexTool
                 d.file = Marshal.AllocHGlobal(2 * d.maxFile);
                 Marshal.WriteInt16(d.file, 0);
                 d.initial = Marshal.StringToHGlobalUni(initial);
-                d.filter = Marshal.StringToHGlobalUni("桌面主程序 (KoiCardTexTool.Desktop.exe)\0KoiCardTexTool.Desktop.exe\0\0");
-                d.title = Marshal.StringToHGlobalUni("绑定 KoiCardTexTool.Desktop.exe");
+                d.filter = Marshal.StringToHGlobalUni(UiLanguage.Text("桌面主程序 (KoiCardTexTool.Desktop.exe)\0KoiCardTexTool.Desktop.exe\0\0", "Desktop (KoiCardTexTool.Desktop.exe)\0KoiCardTexTool.Desktop.exe\0\0", "アプリ (KoiCardTexTool.Desktop.exe)\0KoiCardTexTool.Desktop.exe\0\0", "앱 (KoiCardTexTool.Desktop.exe)\0KoiCardTexTool.Desktop.exe\0\0"));
+                d.title = Marshal.StringToHGlobalUni(UiLanguage.Text("绑定 KoiCardTexTool.Desktop.exe", "Link KoiCardTexTool.Desktop.exe", "KoiCardTexTool.Desktop.exe を選択", "KoiCardTexTool.Desktop.exe 연결"));
                 if (GetOpenFileNameW(ref d)) return Marshal.PtrToStringUni(d.file);
                 int error = CommDlgExtendedError();
                 if (error != 0) throw new IOException("文件选择窗口错误 " + error);
